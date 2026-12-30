@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows NSIS Setup (.exe)
+    name: Build Windows 32-bit (ia32) NSIS Setup (.exe)
     runs-on: windows-latest
 
     steps:
@@ -21,7 +21,7 @@ jobs:
       - name: Setup Node.js LTS
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
@@ -39,12 +39,12 @@ jobs:
           VITE_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_OAUTH_CLIENT_SECRET }}
         run: npm run build
 
-      - name: Package Windows NSIS installer (setup.exe)
+      - name: Package Windows 32-bit (ia32) NSIS installer (setup.exe)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win --x64 --publish never
+        run: npx electron-builder --win --ia32 --publish never
 
-      - name: Verify generated Windows installer
+      - name: Verify generated Windows 32-bit installer
         shell: pwsh
         run: |
           $installers = Get-ChildItem -Path "release/Save-It-Setup-*.exe"
@@ -61,7 +61,7 @@ jobs:
       - name: Upload installer workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Save-It-Windows-Installer
+          name: Save-It-Windows-32bit-Installer
           path: release/Save-It-Setup-*.exe
           if-no-files-found: error
 
@@ -69,14 +69,14 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Save It ${{ github.ref_name }}
+          name: Save It ${{ github.ref_name }} (32-bit Windows)
           body: |
-            ## Save It ${{ github.ref_name }} — Windows Desktop Release
+            ## Save It ${{ github.ref_name }} — 32-bit Windows (`ia32` / `x86`) Desktop Release
 
-            Fast, offline-searchable personal library for AI prompts, terminal commands, and reusable code snippets with `{{variable}}` fill-in, 15-language offline syntax highlighting, one-tap copy, and optional Google Sign-In + Cloud Firestore sync.
+            32-bit Windows NSIS installer (`ia32`) compatible with **both 32-bit (x86) and 64-bit (x64) Windows** PCs.
 
             ### Installation
-            1. Download **`Save-It-Setup-1.0.0.exe`** from Assets below.
+            1. Download **`Save-It-Setup-1.0.1-32bit.exe`** from Assets below.
             2. Run the NSIS installer (supports custom installation folder, Desktop shortcut, and Start Menu shortcut).
             3. Launch **Save It** — works **100% offline immediately** with a local vault, or configure optional Google Sign-In & Firebase Cloud Sync anytime under **Settings → Firebase & Google Login**.
           files: release/Save-It-Setup-*.exe

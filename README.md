@@ -4,7 +4,8 @@
 
 ## Download for Windows
 
-- **Latest Windows Installer (`x64` NSIS `setup.exe`)**: [**Download `Save-It-Setup-1.0.0.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/latest/download/Save-It-Setup-1.0.0.exe)
+- **32-bit Windows Installer (`ia32` / `x86` NSIS `setup.exe` — runs on both 32-bit & 64-bit Windows)**: [**Download `Save-It-Setup-1.0.1-32bit.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/download/v1.0.1/Save-It-Setup-1.0.1-32bit.exe)
+- **64-bit Windows Installer (`x64` NSIS `setup.exe`)**: [**Download `Save-It-Setup-1.0.0.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/download/v1.0.0/Save-It-Setup-1.0.0.exe)
 - **All Releases**: [https://github.com/shreyanshdv4-netizen/save-it/releases](https://github.com/shreyanshdv4-netizen/save-it/releases)
 
 ---
@@ -115,8 +116,11 @@ npm run typecheck
 # Build production renderer (dist/) and Electron bundles (dist-electron/)
 npm run build
 
-# Package Windows x64 NSIS installer (outputs release/Save-It-Setup-1.0.0.exe)
+# Package Windows 32-bit (ia32 / x86) NSIS installer (outputs release/Save-It-Setup-1.0.1-32bit.exe)
 npm run dist:win
+
+# Optional: Package Windows 64-bit (x64) NSIS installer
+npm run dist:win:x64
 ```
 
 ## License

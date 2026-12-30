@@ -1,6 +1,6 @@
 {
   "name": "save-it",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Save It — Fast, offline-searchable personal library for AI prompts, terminal commands, and reusable code blocks with Firebase Google Sign-In.",
   "author": "Save It Contributors",
   "license": "MIT",
@@ -13,7 +13,8 @@
     "build:renderer": "vite build",
     "build:electron": "node scripts/build-electron.mjs",
     "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
-    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "dist:win": "npm run build && electron-builder --win --ia32 --publish never",
+    "dist:win:x64": "npm run build && electron-builder --win --x64 --publish never",
     "generate:icon": "python3 scripts/generate-icon.py"
   },
   "dependencies": {
@@ -60,7 +61,7 @@
         {
           "target": "nsis",
           "arch": [
-            "x64"
+            "ia32"
           ]
         }
       ]
@@ -74,7 +75,7 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
-      "artifactName": "Save-It-Setup-${version}.exe"
+      "artifactName": "Save-It-Setup-${version}-32bit.exe"
     }
   },
   "allowScripts": {
