@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import path from 'node:path';
-import { createStarterSnippets } from '../src/data/starterSnippets';
 import type {
   AppPathsInfo,
   BackupExportResult,
@@ -193,11 +192,22 @@ function sanitizeSnippet(raw: unknown): SnippetItem | null {
   };
 }
 
+const LEGACY_DEMO_IDS = new Set<string>([
+  'starter-prompt-code-review',
+  'starter-prompt-pr-summary',
+  'starter-cmd-powershell-port',
+  'starter-cmd-git-prune-merged',
+  'starter-code-ts-retry',
+  'starter-code-sql-keyset-cte',
+]);
+
 function normalizeVaultData(raw: unknown): VaultData {
   if (Array.isArray(raw)) {
-    const snippets = raw.map(sanitizeSnippet).filter((item): item is SnippetItem => item !== null);
+    const snippets = raw
+      .map(sanitizeSnippet)
+      .filter((item): item is SnippetItem => item !== null && !LEGACY_DEMO_IDS.has(item.id));
     return {
-      version: 1,
+      version: 2,
       snippets,
       deletedSnippets: {},
     };
@@ -205,10 +215,14 @@ function normalizeVaultData(raw: unknown): VaultData {
 
   if (raw && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
+    const rawVersion = typeof obj.version === 'number' ? obj.version : 1;
     const rawSnippets = Array.isArray(obj.snippets) ? obj.snippets : [];
     const snippets = rawSnippets
       .map(sanitizeSnippet)
-      .filter((item): item is SnippetItem => item !== null);
+      .filter(
+        (item): item is SnippetItem =>
+          item !== null && (rawVersion >= 2 || !LEGACY_DEMO_IDS.has(item.id))
+      );
 
     const deletedSnippets: Record<string, number> = {};
     if (obj.deletedSnippets && typeof obj.deletedSnippets === 'object') {
@@ -219,13 +233,20 @@ function normalizeVaultData(raw: unknown): VaultData {
       }
     }
 
+    if (rawVersion < 2) {
+      const now = Date.now();
+      for (const demoId of LEGACY_DEMO_IDS) {
+        deletedSnippets[demoId] = now;
+      }
+    }
+
     const lastSyncedAt =
       typeof obj.lastSyncedAt === 'number' && Number.isFinite(obj.lastSyncedAt)
         ? Math.trunc(obj.lastSyncedAt)
         : undefined;
 
     return {
-      version: 1,
+      version: 2,
       snippets,
       deletedSnippets,
       ...(lastSyncedAt ? { lastSyncedAt } : {}),
@@ -233,7 +254,7 @@ function normalizeVaultData(raw: unknown): VaultData {
   }
 
   return {
-    version: 1,
+    version: 2,
     snippets: [],
     deletedSnippets: {},
   };
@@ -242,27 +263,32 @@ function normalizeVaultData(raw: unknown): VaultData {
 async function loadOrInitializeVault(): Promise<VaultData> {
   const vaultPath = getVaultFilePath();
   if (!fs.existsSync(vaultPath)) {
-    const seeded: VaultData = {
-      version: 1,
-      snippets: createStarterSnippets(),
+    const emptyVault: VaultData = {
+      version: 2,
+      snippets: [],
       deletedSnippets: {},
     };
-    await writeJsonAtomically(vaultPath, seeded);
-    return seeded;
+    await writeJsonAtomically(vaultPath, emptyVault);
+    return emptyVault;
   }
 
   try {
     const rawText = await fs.promises.readFile(vaultPath, 'utf-8');
-    const parsed = JSON.parse(rawText);
-    return normalizeVaultData(parsed);
+    const parsed = JSON.parse(rawText) as { version?: number };
+    const wasLegacyVersion = typeof parsed?.version !== 'number' || parsed.version < 2;
+    const normalized = normalizeVaultData(parsed);
+    if (wasLegacyVersion) {
+      await writeJsonAtomically(vaultPath, normalized);
+    }
+    return normalized;
   } catch (err) {
     // Preserve corrupted file as .bak before re-initializing so user data is never silently lost
     const backupPath = `${vaultPath}.corrupt-${Date.now()}.bak`;
     await fs.promises.copyFile(vaultPath, backupPath).catch(() => undefined);
     console.error('Vault file unreadable; backed up to', backupPath, err);
     const fallback: VaultData = {
-      version: 1,
-      snippets: createStarterSnippets(),
+      version: 2,
+      snippets: [],
       deletedSnippets: {},
     };
     await writeJsonAtomically(vaultPath, fallback);
@@ -703,7 +729,7 @@ function registerIpcHandlers(): void {
         }
 
         const updatedVault: VaultData = {
-          version: 1,
+          version: 2,
           snippets: nextSnippets,
           deletedSnippets: nextDeleted,
           ...(currentVault.lastSyncedAt ? { lastSyncedAt: currentVault.lastSyncedAt } : {}),

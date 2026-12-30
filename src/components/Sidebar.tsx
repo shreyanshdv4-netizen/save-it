@@ -460,9 +460,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="w-full text-left text-[10px] text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/20 text-[11px] font-medium text-sky-700 dark:text-sky-300 transition-colors"
               >
-                Optional: configure Firebase sync in Settings
+                <span className="flex items-center gap-1.5">
+                  <Settings className="w-3 h-3" />
+                  Open Cloud Setup
+                </span>
+                <span className="text-[10px] opacity-80">Configure &rarr;</span>
               </button>
             )}
           </div>

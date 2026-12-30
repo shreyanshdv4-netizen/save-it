@@ -76,8 +76,8 @@ jobs:
             32-bit Windows NSIS installer (`ia32`) compatible with **both 32-bit (x86) and 64-bit (x64) Windows** PCs.
 
             ### Installation
-            1. Download **`Save-It-Setup-1.0.1-32bit.exe`** from Assets below.
-            2. Run the NSIS installer (supports custom installation folder, Desktop shortcut, and Start Menu shortcut).
-            3. Launch **Save It** — works **100% offline immediately** with a local vault, or configure optional Google Sign-In & Firebase Cloud Sync anytime under **Settings → Firebase & Google Login**.
+            1. Download **`Save-It-Setup-*-32bit.exe`** from Assets below.
+            2. Run the modern NSIS Setup wizard (supports custom installation folder, Desktop shortcut, and Start Menu shortcut).
+            3. Launch **Save It** — starts with a clean empty offline vault, or open the **Save It Setup Control Center** anytime to connect Google Sign-In & Cloud Firestore Sync.
           files: release/Save-It-Setup-*.exe
           generate_release_notes: true

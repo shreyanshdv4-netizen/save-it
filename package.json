@@ -1,6 +1,6 @@
 {
   "name": "save-it",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Save It — Fast, offline-searchable personal library for AI prompts, terminal commands, and reusable code blocks with Firebase Google Sign-In.",
   "author": "Save It Contributors",
   "license": "MIT",
@@ -71,10 +71,14 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "runAfterFinish": true,
       "shortcutName": "Save It",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
       "artifactName": "Save-It-Setup-${version}-32bit.exe"
     }
   },

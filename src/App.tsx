@@ -51,7 +51,7 @@ export const App: React.FC = () => {
 
   // Vault state
   const [vault, setVault] = useState<VaultData>({
-    version: 1,
+    version: 2,
     snippets: [],
     deletedSnippets: {},
   });
@@ -71,6 +71,7 @@ export const App: React.FC = () => {
   // Mode: 'view' | 'create' | 'edit'
   const [paneMode, setPaneMode] = useState<'view' | 'create' | 'edit'>('view');
   const [editingItem, setEditingItem] = useState<SnippetItem | null>(null);
+  const [pendingCategory, setPendingCategory] = useState<SnippetCategory | null>(null);
 
   // Modals
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -660,8 +661,35 @@ export const App: React.FC = () => {
     selectedSnippet,
   ]);
 
+  const handleResetVault = useCallback(async () => {
+    const now = Date.now();
+    const nextDeleted: Record<string, number> = {
+      ...vaultRef.current.deletedSnippets,
+    };
+    const idsToDelete = vaultRef.current.snippets.map((s) => s.id);
+    for (const id of idsToDelete) {
+      nextDeleted[id] = now;
+    }
+
+    await persistVault({
+      version: 2,
+      snippets: [],
+      deletedSnippets: nextDeleted,
+    });
+    setSelectedId(null);
+    setPaneMode('view');
+    pushToast('Cleared local vault.', 'info');
+
+    if (user && navigator.onLine && idsToDelete.length > 0) {
+      setSyncState('syncing');
+      Promise.all(idsToDelete.map((id) => deleteSnippetFromCloud(user.uid, id)))
+        .then(() => setSyncState('synced'))
+        .catch(() => setSyncState('error'));
+    }
+  }, [persistVault, pushToast, user]);
+
   const defaultNewCategory: SnippetCategory =
-    sidebarFilter.kind === 'category' ? sidebarFilter.category : 'prompt';
+    pendingCategory ?? (sidebarFilter.kind === 'category' ? sidebarFilter.category : 'prompt');
 
   if (isLoadingVault) {
     return (
@@ -685,6 +713,7 @@ export const App: React.FC = () => {
         hasFirebaseReady={firebaseSetup.hasFirebaseCore && firebaseSetup.hasGoogleOAuth}
         onSelectFilter={(filter) => {
           setSidebarFilter(filter);
+          setPendingCategory(null);
           setPaneMode('view');
         }}
         onSelectTag={(tag) => {
@@ -693,6 +722,7 @@ export const App: React.FC = () => {
         }}
         onCreateNew={() => {
           setEditingItem(null);
+          setPendingCategory(null);
           setPaneMode('create');
         }}
         onExportBackup={handleExportBackup}
@@ -740,14 +770,18 @@ export const App: React.FC = () => {
           onToggleFavorite={handleToggleFavorite}
           onEdit={(item) => {
             setEditingItem(item);
+            setPendingCategory(null);
             setPaneMode('edit');
           }}
           onDuplicate={handleDuplicate}
           onDelete={handleDelete}
-          onCreateNew={() => {
+          onCreateNewWithCategory={(cat) => {
             setEditingItem(null);
+            setPendingCategory(cat);
             setPaneMode('create');
           }}
+          onOpenImportModal={() => setIsImportModalOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
           onSelectTag={(tag) => setSelectedTag(tag)}
         />
       ) : (
@@ -755,8 +789,12 @@ export const App: React.FC = () => {
           initialItem={paneMode === 'edit' ? editingItem : null}
           existingTags={allExistingTags}
           defaultCategory={defaultNewCategory}
-          onSave={handleSaveDraft}
+          onSave={(draft) => {
+            setPendingCategory(null);
+            void handleSaveDraft(draft);
+          }}
           onCancel={() => {
+            setPendingCategory(null);
             setPaneMode('view');
             setEditingItem(null);
           }}
@@ -769,6 +807,12 @@ export const App: React.FC = () => {
         initialConfig={firebaseSetup.config}
         configSource={firebaseSetup.source}
         appPaths={appPaths}
+        isDark={isDark}
+        snippetCount={vault.snippets.length}
+        onToggleTheme={(dark) => setIsDark(dark)}
+        onExportBackup={handleExportBackup}
+        onOpenImportModal={() => setIsImportModalOpen(true)}
+        onResetVault={handleResetVault}
         onClose={() => setIsSettingsOpen(false)}
         onSaveConfig={handleSaveFirebaseSettings}
         onClearLocalConfig={handleClearFirebaseSettings}

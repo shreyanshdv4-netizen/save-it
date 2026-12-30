@@ -4,25 +4,24 @@
 
 ## Download for Windows
 
-- **32-bit Windows Installer (`ia32` / `x86` NSIS `setup.exe` — runs on both 32-bit & 64-bit Windows)**: [**Download `Save-It-Setup-1.0.1-32bit.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/download/v1.0.1/Save-It-Setup-1.0.1-32bit.exe)
-- **64-bit Windows Installer (`x64` NSIS `setup.exe`)**: [**Download `Save-It-Setup-1.0.0.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/download/v1.0.0/Save-It-Setup-1.0.0.exe)
+- **Latest 32-bit Windows Installer (`ia32` / `x86` NSIS `setup.exe` — runs on both 32-bit & 64-bit Windows)**: [**Download `Save-It-Setup-1.0.2-32bit.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/latest/download/Save-It-Setup-1.0.2-32bit.exe)
 - **All Releases**: [https://github.com/shreyanshdv4-netizen/save-it/releases](https://github.com/shreyanshdv4-netizen/save-it/releases)
 
 ---
 
 ## Key Features
 
-- **Windows 11 Inspired 3-Pane Desktop UI**:
-  - **Left Sidebar**: Categories (`All Items`, `AI Prompts`, `Terminal Commands`, `Code Snippets`, `Favorites`), clickable `#tags` with live item counts, JSON Backup Import/Export, Dark/Light theme toggle (defaults to Dark mode), Settings panel, and Google Account / Cloud Sync status card.
+- **Windows 11 Inspired 3-Pane Desktop UI & Modern Setup Control Center**:
+  - **Left Sidebar**: Categories (`All Items`, `AI Prompts`, `Terminal Commands`, `Code Snippets`, `Favorites`), clickable `#tags` with live item counts, JSON Backup Import/Export, Dark/Light theme toggle (defaults to Dark mode), Setup Control Center button, and Google Account / Cloud Sync status card.
   - **Middle List Pane**: Instant offline search (`Ctrl+K`), language filter, sort selector (`Recently Updated`, `Most Used`, `Alphabetical`), and compact cards with category badges, language pills, favorite stars, and a direct **one-tap Copy** button on every card.
-  - **Right Detail & Editor Pane**: Syntax-highlighted preview with line numbers, line/word/character metrics, usage counter (`Copied X times`), prominent one-tap copy with toast confirmation, and an integrated Create/Edit mode (`Ctrl+N` / `Ctrl+S`).
+  - **Right Detail & Editor Pane**: Clean Quick-Start Command Center when empty, syntax-highlighted preview with line numbers, line/word/character metrics, usage counter (`Copied X times`), prominent one-tap copy with toast confirmation, and an integrated Create/Edit mode (`Ctrl+N` / `Ctrl+S`).
 - **Smart `{{variable}}` Fill-In**:
   - Automatically detects `{{placeholder}}` variables inside AI prompts and terminal commands.
   - Renders inline inputs above the preview so you can fill values and click **Copy Filled** or **Copy Raw** in one tap.
-- **100% Offline Local Vault (Zero Native Build Dependencies)**:
+- **100% Offline Local Vault (Zero Native Build Dependencies, Zero Clutter)**:
+  - Starts completely clean with zero pre-installed demo clutter.
   - Stores your library locally in `%APPDATA%\save-it\save-it-vault.json` (`app.getPath('userData')`) via serialized atomic temp-file + `fsync` + `rename` writes over context-isolated Electron IPC.
   - Zero native C++ / `node-gyp` modules — builds cleanly on every Windows machine and CI runner.
-  - Seeds 6 realistic starter items (AI prompts with `{{variables}}`, PowerShell & Git commands, and TypeScript/SQL snippets) on first run.
 - **Offline 15-Language Syntax Highlighting**:
   - Bundles `highlight.js` offline with custom light and dark themes for **Markdown, Bash, PowerShell, CMD, JavaScript, TypeScript, Python, SQL, JSON, HTML, CSS, C#, Java, Go, and Plain Text**.
 - **Electron-Safe Google Sign-In & Optional Cloud Sync**:

@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """
-Generates Save It's custom multi-resolution Windows icon (build/icon.ico)
-and high-res PNG icon (build/icon.png) with zero third-party dependencies.
-
-Design:
-- Rounded Windows 11 squircle vault tile in deep slate-navy (#0F172A -> #1E293B)
-  with a crisp sky-blue (#0EA5E9 / #38BDF8) bookmark ribbon & code chevron accent.
-- Multi-resolution .ico containing 16x16, 32x32, 48x48, 64x64, 128x128 (32-bit DIB)
-  and 256x256 (PNG) frames so both rcedit and NSIS makensis validate cleanly.
+Generates Save It's custom multi-resolution Windows icon (build/icon.ico),
+high-res PNG icon (build/icon.png), and modern Windows 11-inspired NSIS
+setup wizard graphics:
+- build/installerSidebar.bmp (164x314, 24-bit uncompressed BI_RGB BMP)
+- build/installerHeader.bmp  (150x57,  24-bit uncompressed BI_RGB BMP)
 """
 
 import math
@@ -41,84 +38,269 @@ def sd_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float)
     return math.hypot(pax - bax * h, pay - bay * h)
 
 
+def sample_emblem_rgba(nx: float, ny: float, aa: float) -> tuple[float, float, float, float]:
+    """Sample the Save It squircle + sky-blue bookmark chevron emblem in [-1, 1] coords."""
+    d_outer = sd_rounded_box(nx, ny, 0.88, 0.88, 0.22)
+    alpha_outer = 1.0 - smoothstep(-aa, aa, d_outer)
+    if alpha_outer <= 0.001:
+        return (0.0, 0.0, 0.0, 0.0)
+
+    t_bg = clamp((ny + 0.88) / 1.76)
+    r = 30.0 * (1.0 - t_bg) + 13.0 * t_bg
+    g = 41.0 * (1.0 - t_bg) + 19.0 * t_bg
+    b = 59.0 * (1.0 - t_bg) + 31.0 * t_bg
+
+    border_band = (1.0 - smoothstep(0.0, 0.045, abs(d_outer + 0.03))) * 0.25
+    r += border_band * 140.0
+    g += border_band * 195.0
+    b += border_band * 245.0
+
+    bm_half_w = 0.37
+    bm_top = -0.53
+    bm_bot = 0.54
+    bm_cy = (bm_top + bm_bot) * 0.5
+    bm_hy = (bm_bot - bm_top) * 0.5
+    d_bm_box = sd_rounded_box(nx, ny - bm_cy, bm_half_w, bm_hy, 0.09)
+
+    notch_line = (0.26 + abs(nx) * 0.76) - ny
+    d_bookmark = max(d_bm_box, -notch_line)
+
+    bm_mask = 1.0 - smoothstep(-aa, aa, d_bookmark)
+    if bm_mask > 0.0:
+        t_bm = clamp((ny - bm_top) / (bm_bot - bm_top))
+        bm_r = 56.0 * (1.0 - t_bm) + 2.0 * t_bm
+        bm_g = 189.0 * (1.0 - t_bm) + 132.0 * t_bm
+        bm_b = 248.0 * (1.0 - t_bm) + 199.0 * t_bm
+
+        r = r * (1.0 - bm_mask) + bm_r * bm_mask
+        g = g * (1.0 - bm_mask) + bm_g * bm_mask
+        b = b * (1.0 - bm_mask) + bm_b * bm_mask
+
+        d_chev1 = sd_segment(nx, ny, -0.17, -0.27, -0.02, -0.13)
+        d_chev2 = sd_segment(nx, ny, -0.02, -0.13, -0.17, 0.01)
+        d_under = sd_segment(nx, ny, 0.04, 0.01, 0.19, 0.01)
+        d_glyph = min(d_chev1, d_chev2, d_under) - 0.048
+        glyph_mask = (1.0 - smoothstep(-aa, aa, d_glyph)) * bm_mask
+
+        if glyph_mask > 0.0:
+            r = r * (1.0 - glyph_mask) + 250.0 * glyph_mask
+            g = g * (1.0 - glyph_mask) + 253.0 * glyph_mask
+            b = b * (1.0 - glyph_mask) + 255.0 * glyph_mask
+
+    return (
+        clamp(r / 255.0) * 255.0,
+        clamp(g / 255.0) * 255.0,
+        clamp(b / 255.0) * 255.0,
+        clamp(alpha_outer),
+    )
+
+
 def render_rgba(size: int) -> bytes:
-    """Render an anti-aliased RGBA image of (size x size) normalized to [-1, 1]."""
     buf = bytearray(size * size * 4)
     aa = 2.2 / size
 
     for y in range(size):
-        # Normalized coordinate [-1, 1], top=-1, bottom=+1
         ny = ((y + 0.5) / size) * 2.0 - 1.0
         for x in range(size):
             nx = ((x + 0.5) / size) * 2.0 - 1.0
-
-            # Outer rounded squircle tile
-            d_outer = sd_rounded_box(nx, ny, 0.88, 0.88, 0.22)
-            alpha_outer = 1.0 - smoothstep(-aa, aa, d_outer)
-            if alpha_outer <= 0.001:
+            r, g, b, a = sample_emblem_rgba(nx, ny, aa)
+            if a <= 0.0:
                 continue
-
-            # Subtle vertical background gradient (#1E293B top -> #0D131F bottom)
-            t_bg = clamp((ny + 0.88) / 1.76)
-            r = 30.0 * (1.0 - t_bg) + 13.0 * t_bg
-            g = 41.0 * (1.0 - t_bg) + 19.0 * t_bg
-            b = 59.0 * (1.0 - t_bg) + 31.0 * t_bg
-
-            # Subtle inner border highlight
-            border_band = (1.0 - smoothstep(0.0, 0.045, abs(d_outer + 0.03))) * 0.22
-            r += border_band * 140.0
-            g += border_band * 195.0
-            b += border_band * 245.0
-
-            # Bookmark ribbon silhouette in center
-            # Box from x in [-0.36, 0.36], y in [-0.52, 0.54] with V-notch cut at bottom
-            bm_half_w = 0.37
-            bm_top = -0.53
-            bm_bot = 0.54
-            bm_cy = (bm_top + bm_bot) * 0.5
-            bm_hy = (bm_bot - bm_top) * 0.5
-            d_bm_box = sd_rounded_box(nx, ny - bm_cy, bm_half_w, bm_hy, 0.09)
-
-            # Bottom V-notch cutout centered at (0, bm_bot) rising up to y = 0.25
-            # Inside notch when ny > 0.25 + abs(nx) * 0.78
-            notch_line = (0.26 + abs(nx) * 0.76) - ny
-            d_bookmark = max(d_bm_box, -notch_line)
-
-            bm_mask = 1.0 - smoothstep(-aa, aa, d_bookmark)
-            if bm_mask > 0.0:
-                # Sky-blue Windows 11 Fluent accent gradient (#38BDF8 -> #0284C7)
-                t_bm = clamp((ny - bm_top) / (bm_bot - bm_top))
-                bm_r = 56.0 * (1.0 - t_bm) + 2.0 * t_bm
-                bm_g = 189.0 * (1.0 - t_bm) + 132.0 * t_bm
-                bm_b = 248.0 * (1.0 - t_bm) + 199.0 * t_bm
-
-                r = r * (1.0 - bm_mask) + bm_r * bm_mask
-                g = g * (1.0 - bm_mask) + bm_g * bm_mask
-                b = b * (1.0 - bm_mask) + bm_b * bm_mask
-
-                # Crisp white terminal/prompt chevron ">_" inside upper bookmark body
-                d_chev1 = sd_segment(nx, ny, -0.17, -0.27, -0.02, -0.13)
-                d_chev2 = sd_segment(nx, ny, -0.02, -0.13, -0.17, 0.01)
-                d_under = sd_segment(nx, ny, 0.04, 0.01, 0.19, 0.01)
-                d_glyph = min(d_chev1, d_chev2, d_under) - 0.048
-                glyph_mask = (1.0 - smoothstep(-aa, aa, d_glyph)) * bm_mask
-
-                if glyph_mask > 0.0:
-                    r = r * (1.0 - glyph_mask) + 250.0 * glyph_mask
-                    g = g * (1.0 - glyph_mask) + 253.0 * glyph_mask
-                    b = b * (1.0 - glyph_mask) + 255.0 * glyph_mask
-
             idx = (y * size + x) * 4
-            buf[idx] = int(clamp(r / 255.0) * 255)
-            buf[idx + 1] = int(clamp(g / 255.0) * 255)
-            buf[idx + 2] = int(clamp(b / 255.0) * 255)
-            buf[idx + 3] = int(clamp(alpha_outer) * 255)
+            buf[idx] = int(r)
+            buf[idx + 1] = int(g)
+            buf[idx + 2] = int(b)
+            buf[idx + 3] = int(a * 255)
 
     return bytes(buf)
 
 
+def encode_bmp24(width: int, height: int, rgb_top_down: bytes) -> bytes:
+    """Encode top-down RGB24 buffer into standard 24-bit uncompressed Windows BMP (BI_RGB)."""
+    row_raw = width * 3
+    row_padded = ((row_raw + 3) // 4) * 4
+    pad_bytes = b"\x00" * (row_padded - row_raw)
+    image_size = row_padded * height
+    file_size = 14 + 40 + image_size
+
+    bmp_file_header = struct.pack("<2sIHHI", b"BM", file_size, 0, 0, 54)
+    dib_header = struct.pack(
+        "<IIIHHIIIIII",
+        40,
+        width,
+        height,
+        1,
+        24,
+        0,  # BI_RGB uncompressed
+        image_size,
+        2835,
+        2835,
+        0,
+        0,
+    )
+
+    pixel_data = bytearray()
+    for y in range(height - 1, -1, -1):
+        row_start = y * row_raw
+        for x in range(width):
+            idx = row_start + x * 3
+            r = rgb_top_down[idx]
+            g = rgb_top_down[idx + 1]
+            b = rgb_top_down[idx + 2]
+            pixel_data.append(b)
+            pixel_data.append(g)
+            pixel_data.append(r)
+        pixel_data.extend(pad_bytes)
+
+    return bmp_file_header + dib_header + bytes(pixel_data)
+
+
+def generate_nsis_sidebar_bmp() -> bytes:
+    """
+    Modern 164x314 dark Mica NSIS Welcome/Finish sidebar panel with ambient sky glow,
+    centered Save It emblem, and sleek layered glass card motifs below.
+    """
+    w, h = 164, 314
+    rgb = bytearray(w * h * 3)
+
+    cx, cy = 82.0, 96.0
+    emblem_radius = 40.0
+    aa_emblem = 1.8 / emblem_radius
+
+    cards = [
+        # (center_y, accent_rgb, pill_width)
+        (188.0, (251.0, 191.0, 36.0), 46.0),   # Prompt amber card
+        (224.0, (52.0, 211.0, 153.0), 54.0),   # Command emerald card
+        (260.0, (56.0, 189.0, 248.0), 40.0),   # Code sky card
+    ]
+
+    for y in range(h):
+        ty = y / (h - 1)
+        for x in range(w):
+            # Base deep slate gradient (#111827 -> #0B0F17)
+            r = 19.0 * (1.0 - ty) + 11.0 * ty
+            g = 26.0 * (1.0 - ty) + 15.0 * ty
+            b = 39.0 * (1.0 - ty) + 23.0 * ty
+
+            # Soft sky-blue radial ambient light behind emblem
+            dist_glow = math.hypot(x - cx, (y - cy) * 0.85)
+            glow = math.exp(-(dist_glow * dist_glow) / (2.0 * 58.0 * 58.0)) * 0.24
+            r += glow * 32.0
+            g += glow * 155.0
+            b += glow * 235.0
+
+            # Layered modern glass snippet cards motif in lower half
+            for card_y, accent, pill_w in cards:
+                d_card = sd_rounded_box(x - cx, y - card_y, 58.0, 13.0, 5.5)
+                card_mask = 1.0 - smoothstep(-0.8, 0.8, d_card)
+                if card_mask > 0.0:
+                    # Subtle elevated slate card fill (#1D2533)
+                    r = r * (1.0 - card_mask * 0.88) + 29.0 * (card_mask * 0.88)
+                    g = g * (1.0 - card_mask * 0.88) + 37.0 * (card_mask * 0.88)
+                    b = b * (1.0 - card_mask * 0.88) + 51.0 * (card_mask * 0.88)
+
+                    # Subtle 1px card border
+                    b_mask = (1.0 - smoothstep(0.0, 1.2, abs(d_card + 0.5))) * 0.35
+                    r += b_mask * 90.0
+                    g += b_mask * 115.0
+                    b += b_mask * 145.0
+
+                    # Left colored indicator dot
+                    d_dot = math.hypot(x - (cx - 44.0), y - card_y) - 3.2
+                    dot_mask = (1.0 - smoothstep(-0.7, 0.7, d_dot)) * card_mask
+                    if dot_mask > 0.0:
+                        r = r * (1.0 - dot_mask) + accent[0] * dot_mask
+                        g = g * (1.0 - dot_mask) + accent[1] * dot_mask
+                        b = b * (1.0 - dot_mask) + accent[2] * dot_mask
+
+                    # Clean skeleton text bar inside card
+                    bar_cx = cx - 32.0 + pill_w * 0.5
+                    d_bar = sd_rounded_box(x - bar_cx, y - (card_y - 2.0), pill_w * 0.5, 2.0, 1.0)
+                    bar_mask = (1.0 - smoothstep(-0.6, 0.6, d_bar)) * 0.55 * card_mask
+                    if bar_mask > 0.0:
+                        r = r * (1.0 - bar_mask) + 215.0 * bar_mask
+                        g = g * (1.0 - bar_mask) + 228.0 * bar_mask
+                        b = b * (1.0 - bar_mask) + 242.0 * bar_mask
+
+                    d_sub = sd_rounded_box(x - (cx - 16.0), y - (card_y + 4.5), 16.0, 1.4, 0.7)
+                    sub_mask = (1.0 - smoothstep(-0.6, 0.6, d_sub)) * 0.25 * card_mask
+                    if sub_mask > 0.0:
+                        r = r * (1.0 - sub_mask) + 148.0 * sub_mask
+                        g = g * (1.0 - sub_mask) + 163.0 * sub_mask
+                        b = b * (1.0 - sub_mask) + 184.0 * sub_mask
+
+            # Composite Save It main emblem centered at (cx, cy)
+            enx = (x + 0.5 - cx) / emblem_radius
+            eny = (y + 0.5 - cy) / emblem_radius
+            if abs(enx) <= 1.05 and abs(eny) <= 1.05:
+                er, eg, eb, ea = sample_emblem_rgba(enx, eny, aa_emblem)
+                if ea > 0.0:
+                    r = r * (1.0 - ea) + er * ea
+                    g = g * (1.0 - ea) + eg * ea
+                    b = b * (1.0 - ea) + eb * ea
+
+            # Crisp 1px right border separating dark sidebar from wizard pane
+            if x == w - 1:
+                r, g, b = 38.0, 48.0, 66.0
+
+            idx = (y * w + x) * 3
+            rgb[idx] = int(clamp(r / 255.0) * 255)
+            rgb[idx + 1] = int(clamp(g / 255.0) * 255)
+            rgb[idx + 2] = int(clamp(b / 255.0) * 255)
+
+    return encode_bmp24(w, h, bytes(rgb))
+
+
+def generate_nsis_header_bmp() -> bytes:
+    """
+    Modern 150x57 white header strip blending seamlessly with NSIS MUI2 interior pages,
+    featuring Save It's crisp rounded emblem and subtle sky-blue accent pills.
+    """
+    w, h = 150, 57
+    rgb = bytearray(w * h * 3)
+
+    cx, cy = 118.0, 28.5
+    radius = 20.0
+    aa = 1.8 / radius
+
+    for y in range(h):
+        for x in range(w):
+            # Seamless white background matching NSIS MUI2 header area
+            r, g, b = 255.0, 255.0, 255.0
+
+            # Subtle modern accent pill trails to the left of the emblem
+            d_pill1 = sd_rounded_box(x - 74.0, y - 24.0, 14.0, 2.2, 1.1)
+            m_pill1 = (1.0 - smoothstep(-0.7, 0.7, d_pill1)) * 0.35
+            if m_pill1 > 0.0:
+                r = r * (1.0 - m_pill1) + 14.0 * m_pill1
+                g = g * (1.0 - m_pill1) + 165.0 * m_pill1
+                b = b * (1.0 - m_pill1) + 233.0 * m_pill1
+
+            d_pill2 = sd_rounded_box(x - 79.0, y - 32.0, 9.0, 2.0, 1.0)
+            m_pill2 = (1.0 - smoothstep(-0.7, 0.7, d_pill2)) * 0.22
+            if m_pill2 > 0.0:
+                r = r * (1.0 - m_pill2) + 100.0 * m_pill2
+                g = g * (1.0 - m_pill2) + 116.0 * m_pill2
+                b = b * (1.0 - m_pill2) + 139.0 * m_pill2
+
+            enx = (x + 0.5 - cx) / radius
+            eny = (y + 0.5 - cy) / radius
+            if abs(enx) <= 1.05 and abs(eny) <= 1.05:
+                er, eg, eb, ea = sample_emblem_rgba(enx, eny, aa)
+                if ea > 0.0:
+                    r = r * (1.0 - ea) + er * ea
+                    g = g * (1.0 - ea) + eg * ea
+                    b = b * (1.0 - ea) + eb * ea
+
+            idx = (y * w + x) * 3
+            rgb[idx] = int(clamp(r / 255.0) * 255)
+            rgb[idx + 1] = int(clamp(g / 255.0) * 255)
+            rgb[idx + 2] = int(clamp(b / 255.0) * 255)
+
+    return encode_bmp24(w, h, bytes(rgb))
+
+
 def encode_png(size: int, rgba: bytes) -> bytes:
-    """Encode RGBA buffer as standard 32-bit PNG."""
     def chunk(tag: bytes, data: bytes) -> bytes:
         crc = zlib.crc32(tag + data) & 0xFFFFFFFF
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
@@ -127,7 +309,7 @@ def encode_png(size: int, rgba: bytes) -> bytes:
     raw_rows = bytearray()
     stride = size * 4
     for y in range(size):
-        raw_rows.append(0)  # Filter type 0 (None)
+        raw_rows.append(0)
         raw_rows.extend(rgba[y * stride : (y + 1) * stride])
 
     compressed = zlib.compress(bytes(raw_rows), 9)
@@ -140,16 +322,14 @@ def encode_png(size: int, rgba: bytes) -> bytes:
 
 
 def encode_dib(size: int, rgba: bytes) -> bytes:
-    """Encode RGBA buffer as 32-bit bottom-up BGRA BITMAPINFOHEADER + XOR + AND mask for .ico."""
-    # BITMAPINFOHEADER: 40 bytes, height is doubled (size * 2) to account for XOR + AND mask
     header = struct.pack(
         "<IIIHHIIIIII",
-        40,             # biSize
-        size,           # biWidth
-        size * 2,       # biHeight (XOR + AND)
-        1,              # biPlanes
-        32,             # biBitCount
-        0,              # biCompression (BI_RGB)
+        40,
+        size,
+        size * 2,
+        1,
+        32,
+        0,
         size * size * 4,
         0,
         0,
@@ -162,7 +342,6 @@ def encode_dib(size: int, rgba: bytes) -> bytes:
     and_mask = bytearray(and_row_bytes * size)
 
     for y in range(size):
-        # Bottom-up row order in DIB
         src_y = size - 1 - y
         for x in range(size):
             s_idx = (src_y * size + x) * 4
@@ -184,7 +363,6 @@ def build_ico(sizes: list[int]) -> bytes:
     frames = []
     for sz in sizes:
         rgba = render_rgba(sz)
-        # Per Microsoft Vista+ ICO spec: 256x256 stored as PNG, smaller frames stored as 32-bit DIB
         payload = encode_png(sz, rgba) if sz >= 256 else encode_dib(sz, rgba)
         frames.append((sz, payload))
 
@@ -201,10 +379,10 @@ def build_ico(sizes: list[int]) -> bytes:
                 "<BBBBHHII",
                 w_byte,
                 h_byte,
-                0,      # bColorCount
-                0,      # bReserved
-                1,      # wPlanes
-                32,     # wBitCount
+                0,
+                0,
+                1,
+                32,
                 len(payload),
                 offset,
             )
@@ -236,7 +414,20 @@ def main() -> None:
     with open(os.path.join(public_dir, "favicon.png"), "wb") as f:
         f.write(png_64)
 
-    print(f"Generated {ico_path} ({len(ico_bytes)} bytes) and {png_path} ({len(png_512)} bytes)")
+    sidebar_bmp = generate_nsis_sidebar_bmp()
+    sidebar_path = os.path.join(build_dir, "installerSidebar.bmp")
+    with open(sidebar_path, "wb") as f:
+        f.write(sidebar_bmp)
+
+    header_bmp = generate_nsis_header_bmp()
+    header_path = os.path.join(build_dir, "installerHeader.bmp")
+    with open(header_path, "wb") as f:
+        f.write(header_bmp)
+
+    print(
+        f"Generated icon.ico ({len(ico_bytes)}B), installerSidebar.bmp ({len(sidebar_bmp)}B), "
+        f"and installerHeader.bmp ({len(header_bmp)}B)"
+    )
 
 
 if __name__ == "__main__":

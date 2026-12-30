@@ -1,4 +1,3 @@
-import { createStarterSnippets } from '../data/starterSnippets';
 import type {
   AppPathsInfo,
   BackupExportResult,
@@ -10,7 +9,7 @@ import type {
   VaultData,
 } from '../types/shared';
 
-const BROWSER_VAULT_KEY = 'save-it:browser-vault:v1';
+const BROWSER_VAULT_KEY = 'save-it:browser-vault:v2';
 const BROWSER_FIREBASE_KEY = 'save-it:browser-firebase-config:v1';
 
 /**
@@ -28,26 +27,26 @@ export const storageBridge = {
     }
     const raw = localStorage.getItem(BROWSER_VAULT_KEY);
     if (!raw) {
-      const seeded: VaultData = {
-        version: 1,
-        snippets: createStarterSnippets(),
+      const emptyVault: VaultData = {
+        version: 2,
+        snippets: [],
         deletedSnippets: {},
       };
-      localStorage.setItem(BROWSER_VAULT_KEY, JSON.stringify(seeded));
-      return seeded;
+      localStorage.setItem(BROWSER_VAULT_KEY, JSON.stringify(emptyVault));
+      return emptyVault;
     }
     try {
       const parsed = JSON.parse(raw) as VaultData;
       return {
-        version: 1,
+        version: 2,
         snippets: Array.isArray(parsed.snippets) ? parsed.snippets : [],
         deletedSnippets: parsed.deletedSnippets ?? {},
         lastSyncedAt: parsed.lastSyncedAt,
       };
     } catch {
       const fallback: VaultData = {
-        version: 1,
-        snippets: createStarterSnippets(),
+        version: 2,
+        snippets: [],
         deletedSnippets: {},
       };
       localStorage.setItem(BROWSER_VAULT_KEY, JSON.stringify(fallback));

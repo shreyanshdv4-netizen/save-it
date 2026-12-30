@@ -115,8 +115,8 @@ export function resolveFirebaseSetup(
 }
 
 /**
- * Parses a pasted Firebase SDK snippet (`const firebaseConfig = { apiKey: "...", ... }`)
- * or JSON object so users can configure Settings in one paste.
+ * Parses a pasted Firebase SDK snippet (`const firebaseConfig = { apiKey: "...", ... }`),
+ * JSON object, or `.env` key=value block so users can configure Setup in one paste.
  */
 export function parsePastedFirebaseSnippet(rawText: string): Partial<FirebaseRuntimeConfig> | null {
   const text = rawText.trim();
@@ -133,6 +133,17 @@ export function parsePastedFirebaseSnippet(rawText: string): Partial<FirebaseRun
     'googleClientSecret',
   ];
 
+  const envMap: Record<string, keyof FirebaseRuntimeConfig> = {
+    VITE_FIREBASE_API_KEY: 'apiKey',
+    VITE_FIREBASE_AUTH_DOMAIN: 'authDomain',
+    VITE_FIREBASE_PROJECT_ID: 'projectId',
+    VITE_FIREBASE_STORAGE_BUCKET: 'storageBucket',
+    VITE_FIREBASE_MESSAGING_SENDER_ID: 'messagingSenderId',
+    VITE_FIREBASE_APP_ID: 'appId',
+    VITE_GOOGLE_OAUTH_CLIENT_ID: 'googleClientId',
+    VITE_GOOGLE_OAUTH_CLIENT_SECRET: 'googleClientSecret',
+  };
+
   const extracted: Partial<FirebaseRuntimeConfig> = {};
   let foundCount = 0;
 
@@ -142,6 +153,28 @@ export function parsePastedFirebaseSnippet(rawText: string): Partial<FirebaseRun
     if (match?.[1]) {
       extracted[key] = match[1].trim();
       foundCount++;
+    }
+  }
+
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const envKey = trimmed.slice(0, eqIdx).trim();
+    const mapped = envMap[envKey];
+    if (mapped) {
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (val) {
+        extracted[mapped] = val;
+        foundCount++;
+      }
     }
   }
 
@@ -366,7 +399,7 @@ export async function syncVaultWithFirestore(uid: string, localVault: VaultData)
   }
 
   return {
-    version: 1,
+    version: 2,
     snippets: Array.from(mergedMap.values()),
     deletedSnippets: nextDeleted,
     lastSyncedAt: Date.now(),
