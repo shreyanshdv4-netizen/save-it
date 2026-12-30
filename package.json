@@ -1,0 +1,87 @@
+{
+  "name": "save-it",
+  "version": "1.0.0",
+  "description": "Save It — Fast, offline-searchable personal library for AI prompts, terminal commands, and reusable code blocks with Firebase Google Sign-In.",
+  "author": "Save It Contributors",
+  "license": "MIT",
+  "private": false,
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev:renderer": "vite",
+    "dev:electron": "node scripts/build-electron.mjs && electron .",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.electron.json",
+    "build:renderer": "vite build",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "generate:icon": "python3 scripts/generate-icon.py"
+  },
+  "dependencies": {
+    "firebase": "^11.4.0",
+    "fuse.js": "^7.1.0",
+    "highlight.js": "^11.11.1",
+    "lucide-react": "^0.477.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.9",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "^35.0.2",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.0",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  },
+  "build": {
+    "appId": "com.saveit.desktop",
+    "productName": "Save It",
+    "copyright": "Copyright © 2026 Save It",
+    "asar": true,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Save It",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "artifactName": "Save-It-Setup-${version}.exe"
+    }
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true,
+    "electron-winstaller": true,
+    "@firebase/util": true,
+    "protobufjs": true
+  }
+}

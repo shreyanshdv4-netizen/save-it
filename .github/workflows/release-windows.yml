@@ -1,0 +1,83 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows NSIS Setup (.exe)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & build frontend + Electron bundles
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_OAUTH_CLIENT_ID }}
+          VITE_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: npm run build
+
+      - name: Package Windows NSIS installer (setup.exe)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Verify generated Windows installer
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path "release/Save-It-Setup-*.exe"
+          if (-not $installers) {
+            Write-Error "Expected release/Save-It-Setup-*.exe was not generated!"
+            exit 1
+          }
+          foreach ($file in $installers) {
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash
+            $sizeMb = [math]::Round($file.Length / 1MB, 2)
+            Write-Host "Verified $($file.Name) (${sizeMb} MB) SHA256: $hash"
+          }
+
+      - name: Upload installer workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Save-It-Windows-Installer
+          path: release/Save-It-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Publish installer to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Save It ${{ github.ref_name }}
+          body: |
+            ## Save It ${{ github.ref_name }} — Windows Desktop Release
+
+            Fast, offline-searchable personal library for AI prompts, terminal commands, and reusable code snippets with `{{variable}}` fill-in, 15-language offline syntax highlighting, one-tap copy, and optional Google Sign-In + Cloud Firestore sync.
+
+            ### Installation
+            1. Download **`Save-It-Setup-1.0.0.exe`** from Assets below.
+            2. Run the NSIS installer (supports custom installation folder, Desktop shortcut, and Start Menu shortcut).
+            3. Launch **Save It** — works **100% offline immediately** with a local vault, or configure optional Google Sign-In & Firebase Cloud Sync anytime under **Settings → Firebase & Google Login**.
+          files: release/Save-It-Setup-*.exe
+          generate_release_notes: true

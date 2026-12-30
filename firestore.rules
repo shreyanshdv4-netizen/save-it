@@ -1,0 +1,221 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Save It Desktop Vault Sync
+// ===============================================================
+//
+// This security rules file enforces strict per-user isolation and
+// schema validation for the "Save It" desktop application.
+//
+// All paths are denied by default except:
+//   Collection: /users/{userId}/snippets/{snippetId}
+//   Document ID: {snippetId} (1..128 characters, must match data.id)
+//   Fields (all 11 required; no extraneous fields permitted):
+//     - id: string (required, immutable on update, id == snippetId, length 1..128)
+//         Unique identifier of the snippet document.
+//     - title: string (required, length 1..200)
+//         Human-readable snippet title.
+//     - description: string (required, length 0..1000)
+//         Optional summary/context stored as an empty or bounded string.
+//     - content: string (required, length 0..200000)
+//         Prompt, terminal command, or code snippet body.
+//     - category: string (required, enum: ['prompt', 'command', 'snippet'])
+//         High-level classification of the saved item.
+//     - language: string (required, enum: ['markdown', 'bash', 'powershell',
+//         'cmd', 'javascript', 'typescript', 'python', 'sql', 'json', 'html',
+//         'css', 'csharp', 'java', 'go', 'plaintext'])
+//         Syntax/highlighting language identifier.
+//     - tags: list<string> (required, max 25 items, each item string length 0..100)
+//         Categorization tags associated with the snippet.
+//     - favorite: bool (required)
+//         Whether the snippet is starred/pinned by the owner.
+//     - usageCount: int (required, >= 0)
+//         Number of times the snippet has been copied/used.
+//     - createdAt: int (required, > 0, epoch milliseconds)
+//         Creation timestamp. Intentionally NOT locked to resource.data.createdAt
+//         on update because two offline desktop installs may independently seed
+//         starter snippet IDs with different local createdAt values before
+//         reconciling via last-write-wins setDoc.
+//     - updatedAt: int (required, > 0, epoch milliseconds)
+//         Last modification timestamp used for last-write-wins sync.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is made by an authenticated Firebase Auth user.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the user-scoped path.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify embedded uid field (if ever present) matches authenticated user.
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure embedded uid field (if ever present) is not modified on update.
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that all required fields exist on the incoming document.
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the incoming document contains no extraneous fields.
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate string type and character length bounds on request.resource.data.
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate list type and maximum element count.
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    // Validate individual tag element at `index` (if present within list bounds).
+    function isValidTagAt(tags, index) {
+      return tags.size() <= index ||
+        (tags[index] is string && tags[index].size() >= 0 && tags[index].size() <= 100);
+    }
+
+    // Deep inspection for tags list (max 25 elements, every element a bounded string).
+    function isValidTagsList(tags) {
+      return isValidList(tags, 25) &&
+        isValidTagAt(tags, 0) &&
+        isValidTagAt(tags, 1) &&
+        isValidTagAt(tags, 2) &&
+        isValidTagAt(tags, 3) &&
+        isValidTagAt(tags, 4) &&
+        isValidTagAt(tags, 5) &&
+        isValidTagAt(tags, 6) &&
+        isValidTagAt(tags, 7) &&
+        isValidTagAt(tags, 8) &&
+        isValidTagAt(tags, 9) &&
+        isValidTagAt(tags, 10) &&
+        isValidTagAt(tags, 11) &&
+        isValidTagAt(tags, 12) &&
+        isValidTagAt(tags, 13) &&
+        isValidTagAt(tags, 14) &&
+        isValidTagAt(tags, 15) &&
+        isValidTagAt(tags, 16) &&
+        isValidTagAt(tags, 17) &&
+        isValidTagAt(tags, 18) &&
+        isValidTagAt(tags, 19) &&
+        isValidTagAt(tags, 20) &&
+        isValidTagAt(tags, 21) &&
+        isValidTagAt(tags, 22) &&
+        isValidTagAt(tags, 23) &&
+        isValidTagAt(tags, 24);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function allowedSnippetFields() {
+      return [
+        'id',
+        'title',
+        'description',
+        'content',
+        'category',
+        'language',
+        'tags',
+        'favorite',
+        'usageCount',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function isValidCategory(category) {
+      return category is string &&
+        category in ['prompt', 'command', 'snippet'];
+    }
+
+    function isValidLanguage(language) {
+      return language is string &&
+        language in [
+          'markdown',
+          'bash',
+          'powershell',
+          'cmd',
+          'javascript',
+          'typescript',
+          'python',
+          'sql',
+          'json',
+          'html',
+          'css',
+          'csharp',
+          'java',
+          'go',
+          'plaintext'
+        ];
+    }
+
+    // Full schema & business-logic validator called on BOTH create and update.
+    function isValidSnippet(data, snippetId) {
+      let fields = allowedSnippetFields();
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        uidUnchanged() &&
+        validStringLength('id', 1, 128) &&
+        data.id == snippetId &&
+        validStringLength('title', 1, 200) &&
+        validStringLength('description', 0, 1000) &&
+        validStringLength('content', 0, 200000) &&
+        isValidCategory(data.category) &&
+        isValidLanguage(data.language) &&
+        isValidTagsList(data.tags) &&
+        data.favorite is bool &&
+        data.usageCount is int &&
+        data.usageCount >= 0 &&
+        data.createdAt is int &&
+        data.createdAt > 0 &&
+        data.updatedAt is int &&
+        data.updatedAt > 0;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Per-user snippets subcollection: strictly isolated to the authenticated owner.
+    match /users/{userId}/snippets/{snippetId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidSnippet(request.resource.data, snippetId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        request.resource.data.id == resource.data.id &&
+        isValidSnippet(request.resource.data, snippetId);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny for all other documents and collections (including /users/{userId}).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

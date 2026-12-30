@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment variables & local secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+firebase-config.json
+
+# Build outputs & packaged installers
+dist/
+dist-electron/
+release/
+out/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Editor directories
+.idea/
+.vscode/*
+!.vscode/extensions.json
