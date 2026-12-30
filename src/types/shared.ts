@@ -73,6 +73,13 @@ export interface BackupExportResult {
   error?: string;
 }
 
+export type SaveItEdition = 'Standard' | 'Pro' | 'Ultra';
+
+export interface InstallProfile {
+  userName: string;
+  edition: SaveItEdition;
+}
+
 export interface AppPathsInfo {
   userDataDir: string;
   vaultFilePath: string;
@@ -91,6 +98,7 @@ export interface SaveItElectronAPI {
     loadFirebaseConfig: () => Promise<FirebaseRuntimeConfig | null>;
     saveFirebaseConfig: (config: FirebaseRuntimeConfig) => Promise<void>;
     clearFirebaseConfig: () => Promise<void>;
+    loadInstallProfile: () => Promise<InstallProfile | null>;
     getAppPaths: () => Promise<AppPathsInfo>;
   };
   auth: {

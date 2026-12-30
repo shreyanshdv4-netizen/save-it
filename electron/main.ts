@@ -11,6 +11,8 @@ import type {
   BackupImportResult,
   FirebaseRuntimeConfig,
   GoogleOAuthTokens,
+  InstallProfile,
+  SaveItEdition,
   SnippetCategory,
   SnippetItem,
   SnippetLanguage,
@@ -776,6 +778,34 @@ function registerIpcHandlers(): void {
     if (fs.existsSync(cfgPath)) {
       await fs.promises.unlink(cfgPath).catch(() => undefined);
     }
+  });
+
+  ipcMain.handle('config:load-install-profile', async (): Promise<InstallProfile | null> => {
+    const candidates = [
+      path.join(app.getPath('userData'), 'install-profile.json'),
+      path.join(app.getPath('appData'), 'save-it', 'install-profile.json'),
+      path.join(app.getPath('appData'), 'Save It', 'install-profile.json'),
+    ];
+
+    for (const candidate of candidates) {
+      if (!fs.existsSync(candidate)) continue;
+      try {
+        const parsed = JSON.parse(await fs.promises.readFile(candidate, 'utf-8')) as {
+          userName?: unknown;
+          edition?: unknown;
+        };
+        const userName = typeof parsed.userName === 'string' ? parsed.userName.trim() : '';
+        const rawEd = typeof parsed.edition === 'string' ? parsed.edition.trim() : '';
+        const edition: SaveItEdition =
+          rawEd === 'Standard' || rawEd === 'Pro' || rawEd === 'Ultra' ? rawEd : 'Pro';
+        if (userName || rawEd) {
+          return { userName, edition };
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+    return null;
   });
 
   ipcMain.handle('config:get-paths', async (): Promise<AppPathsInfo> => {

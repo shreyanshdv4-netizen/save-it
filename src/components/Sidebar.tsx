@@ -17,7 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import type { SnippetItem } from '../types/shared';
+import type { InstallProfile, SnippetItem } from '../types/shared';
 import type { SidebarFilter } from '../utils/search';
 import { GoogleMarkIcon, SaveItLogo } from './BrandIcon';
 
@@ -36,6 +36,7 @@ interface SidebarProps {
   selectedTag: string | null;
   isDark: boolean;
   user: AuthUserProfile | null;
+  installProfile: InstallProfile | null;
   isSigningIn: boolean;
   syncState: SyncBadgeState;
   hasFirebaseReady: boolean;
@@ -58,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedTag,
   isDark,
   user,
+  installProfile,
   isSigningIn,
   syncState,
   hasFirebaseReady,
@@ -194,14 +196,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside className="w-64 shrink-0 h-full flex flex-col bg-win-lightPane dark:bg-win-darkPane border-r border-win-lightBorder dark:border-win-darkBorder">
       {/* Top Branding Header */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <SaveItLogo className="w-8 h-8 shrink-0" />
-          <div>
-            <h1 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-100 leading-none">
-              Save It
-            </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Prompt &amp; Code Vault
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-100 leading-none">
+                Save It
+              </h1>
+              {installProfile?.edition && (
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider leading-none ${
+                    installProfile.edition === 'Ultra'
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                      : installProfile.edition === 'Pro'
+                        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {installProfile.edition}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+              {installProfile?.userName
+                ? `${installProfile.userName}'s Vault`
+                : 'Prompt & Code Vault'}
             </p>
           </div>
         </div>

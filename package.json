@@ -1,6 +1,6 @@
 {
   "name": "save-it",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Save It — Fast, offline-searchable personal library for AI prompts, terminal commands, and reusable code blocks with Firebase Google Sign-In.",
   "author": "Save It Contributors",
   "license": "MIT",

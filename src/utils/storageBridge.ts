@@ -5,6 +5,7 @@ import type {
   BackupImportResult,
   FirebaseRuntimeConfig,
   GoogleOAuthTokens,
+  InstallProfile,
   SnippetItem,
   VaultData,
 } from '../types/shared';
@@ -175,6 +176,13 @@ export const storageBridge = {
       return;
     }
     localStorage.removeItem(BROWSER_FIREBASE_KEY);
+  },
+
+  async loadInstallProfile(): Promise<InstallProfile | null> {
+    if (window.saveItAPI) {
+      return window.saveItAPI.config.loadInstallProfile();
+    }
+    return null;
   },
 
   async getAppPaths(): Promise<AppPathsInfo> {

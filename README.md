@@ -4,7 +4,7 @@
 
 ## Download for Windows
 
-- **Latest 32-bit Windows Installer (`ia32` / `x86` NSIS `setup.exe` — runs on both 32-bit & 64-bit Windows)**: [**Download `Save-It-Setup-1.0.3-32bit.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/latest/download/Save-It-Setup-1.0.3-32bit.exe)
+- **Latest 32-bit Windows Installer (`ia32` / `x86` NSIS `setup.exe` — runs on both 32-bit & 64-bit Windows)**: [**Download `Save-It-Setup-1.0.4-32bit.exe`**](https://github.com/shreyanshdv4-netizen/save-it/releases/latest/download/Save-It-Setup-1.0.4-32bit.exe)
 - **All Releases**: [https://github.com/shreyanshdv4-netizen/save-it/releases](https://github.com/shreyanshdv4-netizen/save-it/releases)
 
 ---

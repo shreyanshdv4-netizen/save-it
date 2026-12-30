@@ -6,6 +6,7 @@ import type {
   BackupImportResult,
   FirebaseRuntimeConfig,
   GoogleOAuthTokens,
+  InstallProfile,
   SaveItElectronAPI,
   VaultData,
 } from '../src/types/shared';
@@ -25,6 +26,8 @@ const saveItAPI: SaveItElectronAPI = {
     saveFirebaseConfig: (config: FirebaseRuntimeConfig): Promise<void> =>
       ipcRenderer.invoke('config:save-firebase', config),
     clearFirebaseConfig: (): Promise<void> => ipcRenderer.invoke('config:clear-firebase'),
+    loadInstallProfile: (): Promise<InstallProfile | null> =>
+      ipcRenderer.invoke('config:load-install-profile'),
     getAppPaths: (): Promise<AppPathsInfo> => ipcRenderer.invoke('config:get-paths'),
   },
   auth: {

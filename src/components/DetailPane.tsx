@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import type { SnippetCategory, SnippetItem } from '../types/shared';
+import type { InstallProfile, SnippetCategory, SnippetItem } from '../types/shared';
 import { CATEGORY_META, getLanguageLabel, highlightCodeLines } from '../utils/languages';
 import {
   extractTemplateVariables,
@@ -26,6 +26,7 @@ import { SaveItLogo } from './BrandIcon';
 
 interface DetailPaneProps {
   snippet: SnippetItem | null;
+  installProfile: InstallProfile | null;
   onCopyText: (snippet: SnippetItem, textToCopy: string, label?: string) => void;
   onToggleFavorite: (id: string) => void;
   onEdit: (snippet: SnippetItem) => void;
@@ -39,6 +40,7 @@ interface DetailPaneProps {
 
 export const DetailPane: React.FC<DetailPaneProps> = ({
   snippet,
+  installProfile,
   onCopyText,
   onToggleFavorite,
   onEdit,
@@ -98,7 +100,9 @@ export const DetailPane: React.FC<DetailPaneProps> = ({
             <SaveItLogo className="w-11 h-11 shrink-0" />
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 tracking-tight">
-                Your personal vault is clean and ready
+                {installProfile?.userName
+                  ? `Welcome, ${installProfile.userName} — your ${installProfile.edition} vault is ready`
+                  : 'Your personal vault is clean and ready'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Create your first prompt, terminal command, or reusable snippet — stored 100%

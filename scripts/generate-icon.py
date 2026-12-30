@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
 """
 Generates Save It's multi-resolution Windows icon (build/icon.ico), high-res PNG
-icon (build/icon.png), and the 2x Retina full-bleed single-window installer
-canvas (build/installerHero.bmp, 1360x800 24-bit BMP) modeled directly after
-the modern split-wave single-screen installer layout.
+icon (build/icon.png), and the 2x Retina full-bleed split-wave installer assets:
+
+1. build/installerSetup.bmp  (1360x800) — Pre-install personalization canvas
+   (Left white panel + curved warm wave + right purple panel with "YOUR NAME"
+   crisp white input container and "SELECT EDITION" label)
+2. build/installerHero.bmp   (1360x800) — Active installation progress canvas
+   (Left white panel + curved warm wave + right purple panel with progress bar
+   track and "Now installing...")
+3. Custom anti-aliased 2x Retina purple-matched pill button bitmaps:
+   - build/tierStandardOn.bmp, build/tierStandardOff.bmp   (150x72)
+   - build/tierProOn.bmp,      build/tierProOff.bmp        (150x72)
+   - build/tierUltraOn.bmp,    build/tierUltraOff.bmp      (150x72)
+   - build/btnStartInstall.bmp                             (476x88)
 """
 
 import math
@@ -181,43 +191,39 @@ def encode_bmp24(width: int, height: int, rgb_top_down: bytes) -> bytes:
     return bmp_file_header + dib_header + bytes(pixel_data)
 
 
-def render_firefox_style_hero_image(width: int = 1360, height: int = 800) -> Image.Image:
+def render_split_wave_base(
+    width: int = 1360,
+    height: int = 800,
+    headline_lines: list[str] | None = None,
+    sub_lines: list[str] | None = None,
+) -> Image.Image:
     """
-    Renders the full-bleed split-wave installer canvas at 2x Retina resolution (1360x800):
-    - Pure white left panel with Save It brand lockup, bold 3-line headline, and 2-line subtext
-    - Sweeping warm orange -> coral-pink -> magenta curved ribbon emerging cleanly beneath
-      the deep plum-violet diagonal right panel
-    - Crisp white progress bar track placeholder + centered "Now installing..." caption
+    Renders the shared 1360x800 split-wave background (white left panel with brand
+    lockup + headline + subtext, warm orange->coral->magenta curve, deep plum right panel).
     """
     rgb = bytearray(width * height * 3)
     aa_px = 1.6 / width
 
     for y in range(height):
         ty = (y + 0.5) / height
-
-        # Inner boundary where deep plum-violet right panel begins
         x_purple = 0.456 + 0.145 * ty + 0.135 * (ty ** 2.15)
 
-        # Outer boundary where warm coral-orange curved wave meets the white left side
         if ty < 0.22:
-            x_wave = x_purple + 0.02  # Tucked cleanly behind purple panel above ty=0.22
+            x_wave = x_purple + 0.02
         else:
             s = (ty - 0.22) / 0.78
-            # Smooth convex leftward belly peaking around ty=0.45 then sweeping down-right to 0.625
             x_wave = (
                 (0.456 + 0.145 * 0.22 + 0.135 * (0.22 ** 2.15))
                 - 0.022 * math.sin(math.pi * (s ** 0.75))
                 + 0.132 * (s ** 1.68)
             )
 
-        # Precompute vertical gradient factors for the warm wave & plum panel
         s_wave_y = clamp((ty - 0.22) / 0.78)
-
         row_offset = y * width * 3
+
         for x in range(width):
             tx = (x + 0.5) / width
 
-            # Fast path for pure white left side
             if tx < x_wave - 0.005 and tx < x_purple - 0.005:
                 idx = row_offset + x * 3
                 rgb[idx] = 255
@@ -225,28 +231,22 @@ def render_firefox_style_hero_image(width: int = 1360, height: int = 800) -> Ima
                 rgb[idx + 2] = 255
                 continue
 
-            # Start with pure white base
             r, g, b = 255.0, 255.0, 255.0
 
-            # 1. Warm Orange -> Coral-Pink -> Magenta Ribbon Layer (for tx >= x_wave)
             if ty >= 0.215:
                 wave_alpha = smoothstep(x_wave - aa_px, x_wave + aa_px, tx)
                 if wave_alpha > 0.0:
                     band_w = max(0.004, x_purple - x_wave)
-                    # Horizontal progress across the ribbon (0 at white edge -> 1 at purple edge)
                     u = clamp((tx - x_wave) / band_w)
 
-                    # Left edge warm golden-orange (#FFA23A -> #FF5E4D down the curve)
-                    left_r = lerp(255.0, 255.0, s_wave_y)
+                    left_r = 255.0
                     left_g = lerp(164.0, 76.0, s_wave_y * 0.85)
                     left_b = lerp(54.0, 98.0, s_wave_y * 0.85)
 
-                    # Mid coral-rose (#FF3B6B -> #E31C79)
                     mid_r = lerp(255.0, 224.0, s_wave_y)
                     mid_g = lerp(58.0, 28.0, s_wave_y)
                     mid_b = lerp(105.0, 126.0, s_wave_y)
 
-                    # Inner edge rich magenta-plum (#B81D8C -> #7D187E)
                     right_r = lerp(188.0, 122.0, s_wave_y)
                     right_g = lerp(29.0, 22.0, s_wave_y)
                     right_b = lerp(138.0, 128.0, s_wave_y)
@@ -266,15 +266,13 @@ def render_firefox_style_hero_image(width: int = 1360, height: int = 800) -> Ima
                     g = lerp(g, wg, wave_alpha)
                     b = lerp(b, wb, wave_alpha)
 
-            # 2. Main Deep Plum-Violet Right Panel (for tx >= x_purple)
             purple_alpha = smoothstep(x_purple - aa_px, x_purple + aa_px, tx)
             if purple_alpha > 0.0:
-                # Normalized position inside right purple region
                 px_norm = clamp((tx - 0.45) / 0.55)
-                # Rich warm violet glow near bottom-left of purple panel (#6A1B7A),
-                # transitioning smoothly to deep aubergine (#230738) toward top-right
                 diag = clamp(px_norm * 0.62 + (1.0 - ty) * 0.38)
-                bottom_glow = math.exp(-(((tx - 0.66) ** 2) / 0.08 + ((ty - 0.88) ** 2) / 0.14)) * 0.35
+                bottom_glow = (
+                    math.exp(-(((tx - 0.66) ** 2) / 0.08 + ((ty - 0.88) ** 2) / 0.14)) * 0.35
+                )
 
                 pr = lerp(94.0, 31.0, diag) + bottom_glow * 46.0
                 pg = lerp(22.0, 8.0, diag) + bottom_glow * 10.0
@@ -291,19 +289,15 @@ def render_firefox_style_hero_image(width: int = 1360, height: int = 800) -> Ima
 
     img = Image.frombytes("RGB", (width, height), bytes(rgb)).convert("RGBA")
 
-    # 3. Composite crisp Save It Emblem at top-left (matching Firefox logo position)
+    # Save It Emblem + Lockup at top-left
     emblem_sz = 72
     emblem_img = Image.frombytes("RGBA", (emblem_sz, emblem_sz), render_rgba(emblem_sz))
-    emblem_x = 84
-    emblem_y = 74
+    emblem_x, emblem_y = 84, 74
     img.alpha_composite(emblem_img, (emblem_x, emblem_y))
 
     draw = ImageDraw.Draw(img)
-
-    # 4. Brand Lockup Text: "Save It" (Bold) + " Vault" (Regular)
     font_brand_bold = load_font(bold=True, size=36)
     font_brand_reg = load_font(bold=False, size=36)
-
     brand_text_x = emblem_x + emblem_sz + 18
     brand_text_y = emblem_y + 14
     draw.text((brand_text_x, brand_text_y), "Save It", font=font_brand_bold, fill=(21, 20, 26, 255))
@@ -315,33 +309,202 @@ def render_firefox_style_hero_image(width: int = 1360, height: int = 800) -> Ima
         fill=(43, 42, 51, 255),
     )
 
-    # 5. Main 3-Line Bold Headline on Left White Panel
     font_headline = load_font(bold=True, size=43)
-    headline_lines = [
+    h_lines = headline_lines or [
         "Optimizing your",
         "library for speed,",
         "privacy, and safety.",
     ]
-    hx = 84
-    hy = 292
-    line_step = 58
-    for i, line in enumerate(headline_lines):
-        draw.text((hx, hy + i * line_step), line, font=font_headline, fill=(14, 14, 20, 255))
+    hx, hy = 84, 292
+    for i, line in enumerate(h_lines):
+        draw.text((hx, hy + i * 58), line, font=font_headline, fill=(14, 14, 20, 255))
 
-    # 6. Lower 2-Line Subtext
     font_sub = load_font(bold=False, size=33)
-    sub_lines = [
+    s_lines = sub_lines or [
         "Save It will be ready in just",
         "a few moments.",
     ]
     sy = 508
-    sub_step = 47
-    for i, line in enumerate(sub_lines):
-        draw.text((hx, sy + i * sub_step), line, font=font_sub, fill=(32, 32, 40, 255))
+    for i, line in enumerate(s_lines):
+        draw.text((hx, sy + i * 47), line, font=font_sub, fill=(32, 32, 40, 255))
 
-    # 7. Progress bar track rectangle & centered "Now installing..." label on Right Panel
-    # Exact proportional match with build/installer.nsh:
-    # barX = 0.588 * W, barY = 0.456 * H, barW = 0.340 * W, barH = 0.046 * H
+    return img
+
+
+# Exact 2x Retina layout coordinates on the 1360x800 canvas (1x = 680x400):
+# Right purple panel safe column: x = 796 .. 1272 (width = 476 -> 1x: x=398, w=238)
+SETUP_COL_X = 796
+SETUP_COL_W = 476
+
+# Name Input rounded white box: x=796..1272, y=224..304 (1x: x=398, y=112, w=238, h=40)
+# Inner Win32 EDIT control sits padded inside white box: 1x x=408, y=121, w=218, h=22
+NAME_BOX_RECT = (SETUP_COL_X, 224, SETUP_COL_X + SETUP_COL_W, 304)
+
+# Three Edition Cards (Standard, Pro, Ultra):
+# Each 150x76 at 2x (75x38 at 1x) with 13px gap (150*3 + 13*2 = 476)
+# 2x X coords: 796, 959, 1122 | Y: 392..468
+# 1x X coords: 398, 480, 561  | Y: 196, W: 75, H: 38
+TIER_W_2X = 150
+TIER_H_2X = 76
+TIER_Y_2X = 392
+TIER_XS_2X = [796, 959, 1122]
+
+# Start Installation CTA Button:
+# 2x: x=796, y=532, w=476, h=88 (1x: x=398, y=266, w=238, h=44)
+START_BTN_X_2X = 796
+START_BTN_Y_2X = 532
+START_BTN_W_2X = 476
+START_BTN_H_2X = 88
+
+
+def render_setup_step_and_buttons(base_split_img: Image.Image) -> tuple[Image.Image, dict[str, Image.Image]]:
+    """
+    Renders Step 1 (Personalize & Choose Edition) inside the right purple panel,
+    and extracts seamlessly background-blended 2x button bitmaps for Standard, Pro,
+    Ultra (selected/unselected) and Start Installation.
+    """
+    canvas = base_split_img.copy()
+    draw = ImageDraw.Draw(canvas)
+
+    font_header = load_font(bold=True, size=32)
+    font_label = load_font(bold=True, size=20)
+    font_hint = load_font(bold=False, size=22)
+
+    # Top title inside purple panel
+    draw.text(
+        (SETUP_COL_X, 112),
+        "Personalize your setup",
+        font=font_header,
+        fill=(255, 255, 255, 255),
+    )
+
+    # Section 1: ENTER YOUR NAME
+    draw.text(
+        (SETUP_COL_X, 184),
+        "ENTER YOUR NAME",
+        font=font_label,
+        fill=(226, 212, 244, 255),
+    )
+
+    # Crisp anti-aliased rounded white input container
+    draw.rounded_rectangle(
+        NAME_BOX_RECT,
+        radius=14,
+        fill=(255, 255, 255, 255),
+        outline=(255, 255, 255, 255),
+        width=2,
+    )
+
+    # Section 2: SELECT EDITION
+    draw.text(
+        (SETUP_COL_X, 352),
+        "SELECT EDITION",
+        font=font_label,
+        fill=(226, 212, 244, 255),
+    )
+
+    # Subtle helper caption below Start button
+    footer_note = "100% offline local vault • Ready in seconds"
+    fn_bbox = draw.textbbox((0, 0), footer_note, font=font_hint)
+    fn_w = fn_bbox[2] - fn_bbox[0]
+    draw.text(
+        (SETUP_COL_X + (SETUP_COL_W - fn_w) // 2, 646),
+        footer_note,
+        font=font_hint,
+        fill=(210, 192, 232, 235),
+    )
+
+    # Generate each button cropped directly from `canvas` so rounded corners blend seamlessly
+    # with the exact purple gradient pixels underneath!
+    buttons: dict[str, Image.Image] = {}
+    tiers = [
+        ("Standard", "Essential", TIER_XS_2X[0]),
+        ("Pro", "Power Tools", TIER_XS_2X[1]),
+        ("Ultra", "Full Suite", TIER_XS_2X[2]),
+    ]
+
+    font_tier_title = load_font(bold=True, size=24)
+    font_tier_sub = load_font(bold=False, size=16)
+
+    for tier_name, tier_sub, tx in tiers:
+        patch_base = canvas.crop((tx, TIER_Y_2X, tx + TIER_W_2X, TIER_Y_2X + TIER_H_2X)).convert("RGBA")
+
+        # Selected state: Crisp bright azure/cyan accent border + glowing frosted fill + dot indicator
+        on_overlay = Image.new("RGBA", (TIER_W_2X, TIER_H_2X), (0, 0, 0, 0))
+        d_on = ImageDraw.Draw(on_overlay)
+        d_on.rounded_rectangle(
+            (1, 1, TIER_W_2X - 2, TIER_H_2X - 2),
+            radius=14,
+            fill=(0, 144, 237, 235),
+            outline=(150, 224, 255, 255),
+            width=3,
+        )
+        tb = d_on.textbbox((0, 0), tier_name, font=font_tier_title)
+        tw = tb[2] - tb[0]
+        d_on.text(((TIER_W_2X - tw) // 2, 13), tier_name, font=font_tier_title, fill=(255, 255, 255, 255))
+
+        sb = d_on.textbbox((0, 0), tier_sub, font=font_tier_sub)
+        sw = sb[2] - sb[0]
+        d_on.text(((TIER_W_2X - sw) // 2, 45), tier_sub, font=font_tier_sub, fill=(228, 246, 255, 255))
+
+        img_on = Image.alpha_composite(patch_base, on_overlay).convert("RGB")
+        buttons[f"tier{tier_name}On"] = img_on
+
+        # Unselected state: Sleek translucent plum glass pill + crisp subtle violet border
+        off_overlay = Image.new("RGBA", (TIER_W_2X, TIER_H_2X), (0, 0, 0, 0))
+        d_off = ImageDraw.Draw(off_overlay)
+        d_off.rounded_rectangle(
+            (1, 1, TIER_W_2X - 2, TIER_H_2X - 2),
+            radius=14,
+            fill=(255, 255, 255, 28),
+            outline=(216, 188, 245, 115),
+            width=2,
+        )
+        d_off.text(((TIER_W_2X - tw) // 2, 13), tier_name, font=font_tier_title, fill=(244, 236, 252, 255))
+        d_off.text(((TIER_W_2X - sw) // 2, 45), tier_sub, font=font_tier_sub, fill=(198, 178, 224, 245))
+
+        img_off = Image.alpha_composite(patch_base, off_overlay).convert("RGB")
+        buttons[f"tier{tier_name}Off"] = img_off
+
+    # Primary CTA button: "Start Installation ->"
+    btn_patch = canvas.crop(
+        (
+            START_BTN_X_2X,
+            START_BTN_Y_2X,
+            START_BTN_X_2X + START_BTN_W_2X,
+            START_BTN_Y_2X + START_BTN_H_2X,
+        )
+    ).convert("RGBA")
+    cta_overlay = Image.new("RGBA", (START_BTN_W_2X, START_BTN_H_2X), (0, 0, 0, 0))
+    d_cta = ImageDraw.Draw(cta_overlay)
+    d_cta.rounded_rectangle(
+        (1, 1, START_BTN_W_2X - 2, START_BTN_H_2X - 2),
+        radius=16,
+        fill=(0, 144, 237, 255),
+        outline=(115, 208, 255, 255),
+        width=2,
+    )
+    font_cta = load_font(bold=True, size=29)
+    cta_label = "Start Installation"
+    cb = d_cta.textbbox((0, 0), cta_label, font=font_cta)
+    cw = cb[2] - cb[0]
+    d_cta.text(
+        ((START_BTN_W_2X - cw) // 2, 25),
+        cta_label,
+        font=font_cta,
+        fill=(255, 255, 255, 255),
+    )
+    buttons["btnStartInstall"] = Image.alpha_composite(btn_patch, cta_overlay).convert("RGB")
+
+    return canvas.convert("RGB"), buttons
+
+
+def render_installing_hero_image(base_split_img: Image.Image) -> Image.Image:
+    """Renders Step 2 (Active progress bar + 'Now installing...') on the right purple panel."""
+    img = base_split_img.copy()
+    draw = ImageDraw.Draw(img)
+    width, height = img.size
+
     bar_x = round(width * 0.588)
     bar_y = round(height * 0.456)
     bar_w = round(width * 0.340)
@@ -456,6 +619,15 @@ def build_ico(sizes: list[int]) -> bytes:
     return header + bytes(directory) + bytes(blobs)
 
 
+def save_bmp24_image(img: Image.Image, out_path: str) -> int:
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    data = encode_bmp24(w, h, rgb.tobytes())
+    with open(out_path, "wb") as f:
+        f.write(data)
+    return len(data)
+
+
 def main() -> None:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_dir = os.path.join(root, "build")
@@ -464,39 +636,70 @@ def main() -> None:
     os.makedirs(public_dir, exist_ok=True)
 
     ico_bytes = build_ico([16, 24, 32, 48, 64, 128, 256])
-    ico_path = os.path.join(build_dir, "icon.ico")
-    with open(ico_path, "wb") as f:
+    with open(os.path.join(build_dir, "icon.ico"), "wb") as f:
         f.write(ico_bytes)
 
     png_512 = encode_png(512, render_rgba(512))
-    png_path = os.path.join(build_dir, "icon.png")
-    with open(png_path, "wb") as f:
+    with open(os.path.join(build_dir, "icon.png"), "wb") as f:
         f.write(png_512)
 
     png_64 = encode_png(64, render_rgba(64))
     with open(os.path.join(public_dir, "favicon.png"), "wb") as f:
         f.write(png_64)
 
-    hero_img = render_firefox_style_hero_image(1360, 800)
-    hero_bmp_bytes = encode_bmp24(1360, 800, hero_img.tobytes())
-    hero_bmp_path = os.path.join(build_dir, "installerHero.bmp")
-    with open(hero_bmp_path, "wb") as f:
-        f.write(hero_bmp_bytes)
+    # Step 1 Base (Personalize before installing)
+    setup_base = render_split_wave_base(
+        1360,
+        800,
+        headline_lines=[
+            "Tailor your vault",
+            "for speed, privacy,",
+            "and workflow.",
+        ],
+        sub_lines=[
+            "Enter your name and choose",
+            "your Save It edition to begin.",
+        ],
+    )
+    setup_canvas, buttons = render_setup_step_and_buttons(setup_base)
+    setup_bytes_len = save_bmp24_image(setup_canvas, os.path.join(build_dir, "installerSetup.bmp"))
 
-    # Optional preview output path (e.g. python3 scripts/generate-icon.py /path/to/preview.png)
+    for name, b_img in buttons.items():
+        save_bmp24_image(b_img, os.path.join(build_dir, f"{name}.bmp"))
+
+    # Step 2 Base (Installing progress)
+    install_base = render_split_wave_base(
+        1360,
+        800,
+        headline_lines=[
+            "Optimizing your",
+            "library for speed,",
+            "privacy, and safety.",
+        ],
+        sub_lines=[
+            "Save It will be ready in just",
+            "a few moments.",
+        ],
+    )
+    hero_img = render_installing_hero_image(install_base)
+    hero_bytes_len = save_bmp24_image(hero_img, os.path.join(build_dir, "installerHero.bmp"))
+
+    # Optional visual preview output of Step 1 (with simulated typed name + Pro selected)
     if len(sys.argv) > 1:
-        preview = hero_img.copy()
+        preview = setup_canvas.copy()
+        preview.paste(buttons["tierStandardOff"], (TIER_XS_2X[0], TIER_Y_2X))
+        preview.paste(buttons["tierProOn"], (TIER_XS_2X[1], TIER_Y_2X))
+        preview.paste(buttons["tierUltraOff"], (TIER_XS_2X[2], TIER_Y_2X))
+        preview.paste(buttons["btnStartInstall"], (START_BTN_X_2X, START_BTN_Y_2X))
         pdraw = ImageDraw.Draw(preview)
-        bx = round(1360 * 0.588)
-        by = round(800 * 0.456)
-        bw = round(1360 * 0.340)
-        bh = round(800 * 0.046)
-        pdraw.rectangle([bx, by, bx + round(bw * 0.30), by + bh - 1], fill=(0, 144, 237))
+        font_input = load_font(bold=False, size=28)
+        pdraw.text((SETUP_COL_X + 24, 246), "Shreyansh", font=font_input, fill=(18, 20, 28))
         os.makedirs(os.path.dirname(os.path.abspath(sys.argv[1])), exist_ok=True)
         preview.resize((680, 400), Image.Resampling.LANCZOS).save(sys.argv[1])
 
     print(
-        f"Generated icon.ico ({len(ico_bytes)}B) and installerHero.bmp ({len(hero_bmp_bytes)}B)"
+        f"Generated installerSetup.bmp ({setup_bytes_len}B), installerHero.bmp ({hero_bytes_len}B), "
+        f"and {len(buttons)} custom button bitmaps."
     )
 
 

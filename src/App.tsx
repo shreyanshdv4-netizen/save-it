@@ -21,6 +21,7 @@ import type {
   AppPathsInfo,
   BackupImportMode,
   FirebaseRuntimeConfig,
+  InstallProfile,
   SnippetCategory,
   SnippetItem,
   SnippetLanguage,
@@ -82,6 +83,7 @@ export const App: React.FC = () => {
     resolveFirebaseSetup(null)
   );
   const [appPaths, setAppPaths] = useState<AppPathsInfo | null>(null);
+  const [installProfile, setInstallProfile] = useState<InstallProfile | null>(null);
   const [user, setUser] = useState<AuthUserProfile | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -182,10 +184,11 @@ export const App: React.FC = () => {
 
     async function bootstrap() {
       try {
-        const [loadedVault, savedFirebaseCfg, paths] = await Promise.all([
+        const [loadedVault, savedFirebaseCfg, paths, loadedProfile] = await Promise.all([
           storageBridge.loadVault(),
           storageBridge.loadFirebaseConfig(),
           storageBridge.getAppPaths(),
+          storageBridge.loadInstallProfile(),
         ]);
         if (cancelled) return;
 
@@ -196,6 +199,7 @@ export const App: React.FC = () => {
           setSelectedId(mostRecent.id);
         }
         setAppPaths(paths);
+        setInstallProfile(loadedProfile);
         setIsLoadingVault(false);
 
         const resolved = resolveFirebaseSetup(savedFirebaseCfg);
@@ -708,6 +712,7 @@ export const App: React.FC = () => {
         selectedTag={selectedTag}
         isDark={isDark}
         user={user}
+        installProfile={installProfile}
         isSigningIn={isSigningIn}
         syncState={!isOnline ? 'offline' : syncState}
         hasFirebaseReady={firebaseSetup.hasFirebaseCore && firebaseSetup.hasGoogleOAuth}
@@ -764,6 +769,7 @@ export const App: React.FC = () => {
       {paneMode === 'view' ? (
         <DetailPane
           snippet={selectedSnippet}
+          installProfile={installProfile}
           onCopyText={(item, text, label) => {
             void copyAndRecordUsage(item, text, label);
           }}
