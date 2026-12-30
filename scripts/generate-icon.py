@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Generates Save It's custom multi-resolution Windows icon (build/icon.ico),
-high-res PNG icon (build/icon.png), and modern Windows 11-inspired NSIS
-setup wizard graphics:
-- build/installerSidebar.bmp (164x314, 24-bit uncompressed BI_RGB BMP)
-- build/installerHeader.bmp  (150x57,  24-bit uncompressed BI_RGB BMP)
+Generates Save It's multi-resolution Windows icon (build/icon.ico), high-res PNG
+icon (build/icon.png), and the 2x Retina full-bleed single-window installer
+canvas (build/installerHero.bmp, 1360x800 24-bit BMP) modeled directly after
+the modern split-wave single-screen installer layout.
 """
 
 import math
 import os
 import struct
+import sys
 import zlib
+from PIL import Image, ImageDraw, ImageFont
 
 
 def clamp(val: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -20,6 +21,10 @@ def clamp(val: float, lo: float = 0.0, hi: float = 1.0) -> float:
 def smoothstep(edge0: float, edge1: float, x: float) -> float:
     t = clamp((x - edge0) / (edge1 - edge0))
     return t * t * (3.0 - 2.0 * t)
+
+
+def lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
 
 
 def sd_rounded_box(px: float, py: float, bx: float, by: float, r: float) -> float:
@@ -40,19 +45,19 @@ def sd_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float)
 
 def sample_emblem_rgba(nx: float, ny: float, aa: float) -> tuple[float, float, float, float]:
     """Sample the Save It squircle + sky-blue bookmark chevron emblem in [-1, 1] coords."""
-    d_outer = sd_rounded_box(nx, ny, 0.88, 0.88, 0.22)
+    d_outer = sd_rounded_box(nx, ny, 0.88, 0.88, 0.24)
     alpha_outer = 1.0 - smoothstep(-aa, aa, d_outer)
     if alpha_outer <= 0.001:
         return (0.0, 0.0, 0.0, 0.0)
 
     t_bg = clamp((ny + 0.88) / 1.76)
-    r = 30.0 * (1.0 - t_bg) + 13.0 * t_bg
-    g = 41.0 * (1.0 - t_bg) + 19.0 * t_bg
-    b = 59.0 * (1.0 - t_bg) + 31.0 * t_bg
+    r = 36.0 * (1.0 - t_bg) + 18.0 * t_bg
+    g = 22.0 * (1.0 - t_bg) + 14.0 * t_bg
+    b = 62.0 * (1.0 - t_bg) + 38.0 * t_bg
 
-    border_band = (1.0 - smoothstep(0.0, 0.045, abs(d_outer + 0.03))) * 0.25
-    r += border_band * 140.0
-    g += border_band * 195.0
+    border_band = (1.0 - smoothstep(0.0, 0.045, abs(d_outer + 0.03))) * 0.24
+    r += border_band * 155.0
+    g += border_band * 185.0
     b += border_band * 245.0
 
     bm_half_w = 0.37
@@ -70,7 +75,7 @@ def sample_emblem_rgba(nx: float, ny: float, aa: float) -> tuple[float, float, f
         t_bm = clamp((ny - bm_top) / (bm_bot - bm_top))
         bm_r = 56.0 * (1.0 - t_bm) + 2.0 * t_bm
         bm_g = 189.0 * (1.0 - t_bm) + 132.0 * t_bm
-        bm_b = 248.0 * (1.0 - t_bm) + 199.0 * t_bm
+        bm_b = 248.0 * (1.0 - t_bm) + 215.0 * t_bm
 
         r = r * (1.0 - bm_mask) + bm_r * bm_mask
         g = g * (1.0 - bm_mask) + bm_g * bm_mask
@@ -83,8 +88,8 @@ def sample_emblem_rgba(nx: float, ny: float, aa: float) -> tuple[float, float, f
         glyph_mask = (1.0 - smoothstep(-aa, aa, d_glyph)) * bm_mask
 
         if glyph_mask > 0.0:
-            r = r * (1.0 - glyph_mask) + 250.0 * glyph_mask
-            g = g * (1.0 - glyph_mask) + 253.0 * glyph_mask
+            r = r * (1.0 - glyph_mask) + 252.0 * glyph_mask
+            g = g * (1.0 - glyph_mask) + 254.0 * glyph_mask
             b = b * (1.0 - glyph_mask) + 255.0 * glyph_mask
 
     return (
@@ -115,6 +120,27 @@ def render_rgba(size: int) -> bytes:
     return bytes(buf)
 
 
+def load_font(bold: bool, size: int) -> ImageFont.FreeTypeFont:
+    bold_candidates = [
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
+        "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    regular_candidates = [
+        r"C:\Windows\Fonts\segoeui.ttf",
+        "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
+        "/usr/share/fonts/opentype/inter/Inter-Medium.otf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for path in (bold_candidates if bold else regular_candidates):
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size=size)
+    return ImageFont.load_default()
+
+
 def encode_bmp24(width: int, height: int, rgb_top_down: bytes) -> bytes:
     """Encode top-down RGB24 buffer into standard 24-bit uncompressed Windows BMP (BI_RGB)."""
     row_raw = width * 3
@@ -131,7 +157,7 @@ def encode_bmp24(width: int, height: int, rgb_top_down: bytes) -> bytes:
         height,
         1,
         24,
-        0,  # BI_RGB uncompressed
+        0,
         image_size,
         2835,
         2835,
@@ -155,149 +181,186 @@ def encode_bmp24(width: int, height: int, rgb_top_down: bytes) -> bytes:
     return bmp_file_header + dib_header + bytes(pixel_data)
 
 
-def generate_nsis_sidebar_bmp() -> bytes:
+def render_firefox_style_hero_image(width: int = 1360, height: int = 800) -> Image.Image:
     """
-    Modern 164x314 dark Mica NSIS Welcome/Finish sidebar panel with ambient sky glow,
-    centered Save It emblem, and sleek layered glass card motifs below.
+    Renders the full-bleed split-wave installer canvas at 2x Retina resolution (1360x800):
+    - Pure white left panel with Save It brand lockup, bold 3-line headline, and 2-line subtext
+    - Sweeping warm orange -> coral-pink -> magenta curved ribbon emerging cleanly beneath
+      the deep plum-violet diagonal right panel
+    - Crisp white progress bar track placeholder + centered "Now installing..." caption
     """
-    w, h = 164, 314
-    rgb = bytearray(w * h * 3)
+    rgb = bytearray(width * height * 3)
+    aa_px = 1.6 / width
 
-    cx, cy = 82.0, 96.0
-    emblem_radius = 40.0
-    aa_emblem = 1.8 / emblem_radius
+    for y in range(height):
+        ty = (y + 0.5) / height
 
-    cards = [
-        # (center_y, accent_rgb, pill_width)
-        (188.0, (251.0, 191.0, 36.0), 46.0),   # Prompt amber card
-        (224.0, (52.0, 211.0, 153.0), 54.0),   # Command emerald card
-        (260.0, (56.0, 189.0, 248.0), 40.0),   # Code sky card
-    ]
+        # Inner boundary where deep plum-violet right panel begins
+        x_purple = 0.456 + 0.145 * ty + 0.135 * (ty ** 2.15)
 
-    for y in range(h):
-        ty = y / (h - 1)
-        for x in range(w):
-            # Base deep slate gradient (#111827 -> #0B0F17)
-            r = 19.0 * (1.0 - ty) + 11.0 * ty
-            g = 26.0 * (1.0 - ty) + 15.0 * ty
-            b = 39.0 * (1.0 - ty) + 23.0 * ty
+        # Outer boundary where warm coral-orange curved wave meets the white left side
+        if ty < 0.22:
+            x_wave = x_purple + 0.02  # Tucked cleanly behind purple panel above ty=0.22
+        else:
+            s = (ty - 0.22) / 0.78
+            # Smooth convex leftward belly peaking around ty=0.45 then sweeping down-right to 0.625
+            x_wave = (
+                (0.456 + 0.145 * 0.22 + 0.135 * (0.22 ** 2.15))
+                - 0.022 * math.sin(math.pi * (s ** 0.75))
+                + 0.132 * (s ** 1.68)
+            )
 
-            # Soft sky-blue radial ambient light behind emblem
-            dist_glow = math.hypot(x - cx, (y - cy) * 0.85)
-            glow = math.exp(-(dist_glow * dist_glow) / (2.0 * 58.0 * 58.0)) * 0.24
-            r += glow * 32.0
-            g += glow * 155.0
-            b += glow * 235.0
+        # Precompute vertical gradient factors for the warm wave & plum panel
+        s_wave_y = clamp((ty - 0.22) / 0.78)
 
-            # Layered modern glass snippet cards motif in lower half
-            for card_y, accent, pill_w in cards:
-                d_card = sd_rounded_box(x - cx, y - card_y, 58.0, 13.0, 5.5)
-                card_mask = 1.0 - smoothstep(-0.8, 0.8, d_card)
-                if card_mask > 0.0:
-                    # Subtle elevated slate card fill (#1D2533)
-                    r = r * (1.0 - card_mask * 0.88) + 29.0 * (card_mask * 0.88)
-                    g = g * (1.0 - card_mask * 0.88) + 37.0 * (card_mask * 0.88)
-                    b = b * (1.0 - card_mask * 0.88) + 51.0 * (card_mask * 0.88)
+        row_offset = y * width * 3
+        for x in range(width):
+            tx = (x + 0.5) / width
 
-                    # Subtle 1px card border
-                    b_mask = (1.0 - smoothstep(0.0, 1.2, abs(d_card + 0.5))) * 0.35
-                    r += b_mask * 90.0
-                    g += b_mask * 115.0
-                    b += b_mask * 145.0
+            # Fast path for pure white left side
+            if tx < x_wave - 0.005 and tx < x_purple - 0.005:
+                idx = row_offset + x * 3
+                rgb[idx] = 255
+                rgb[idx + 1] = 255
+                rgb[idx + 2] = 255
+                continue
 
-                    # Left colored indicator dot
-                    d_dot = math.hypot(x - (cx - 44.0), y - card_y) - 3.2
-                    dot_mask = (1.0 - smoothstep(-0.7, 0.7, d_dot)) * card_mask
-                    if dot_mask > 0.0:
-                        r = r * (1.0 - dot_mask) + accent[0] * dot_mask
-                        g = g * (1.0 - dot_mask) + accent[1] * dot_mask
-                        b = b * (1.0 - dot_mask) + accent[2] * dot_mask
-
-                    # Clean skeleton text bar inside card
-                    bar_cx = cx - 32.0 + pill_w * 0.5
-                    d_bar = sd_rounded_box(x - bar_cx, y - (card_y - 2.0), pill_w * 0.5, 2.0, 1.0)
-                    bar_mask = (1.0 - smoothstep(-0.6, 0.6, d_bar)) * 0.55 * card_mask
-                    if bar_mask > 0.0:
-                        r = r * (1.0 - bar_mask) + 215.0 * bar_mask
-                        g = g * (1.0 - bar_mask) + 228.0 * bar_mask
-                        b = b * (1.0 - bar_mask) + 242.0 * bar_mask
-
-                    d_sub = sd_rounded_box(x - (cx - 16.0), y - (card_y + 4.5), 16.0, 1.4, 0.7)
-                    sub_mask = (1.0 - smoothstep(-0.6, 0.6, d_sub)) * 0.25 * card_mask
-                    if sub_mask > 0.0:
-                        r = r * (1.0 - sub_mask) + 148.0 * sub_mask
-                        g = g * (1.0 - sub_mask) + 163.0 * sub_mask
-                        b = b * (1.0 - sub_mask) + 184.0 * sub_mask
-
-            # Composite Save It main emblem centered at (cx, cy)
-            enx = (x + 0.5 - cx) / emblem_radius
-            eny = (y + 0.5 - cy) / emblem_radius
-            if abs(enx) <= 1.05 and abs(eny) <= 1.05:
-                er, eg, eb, ea = sample_emblem_rgba(enx, eny, aa_emblem)
-                if ea > 0.0:
-                    r = r * (1.0 - ea) + er * ea
-                    g = g * (1.0 - ea) + eg * ea
-                    b = b * (1.0 - ea) + eb * ea
-
-            # Crisp 1px right border separating dark sidebar from wizard pane
-            if x == w - 1:
-                r, g, b = 38.0, 48.0, 66.0
-
-            idx = (y * w + x) * 3
-            rgb[idx] = int(clamp(r / 255.0) * 255)
-            rgb[idx + 1] = int(clamp(g / 255.0) * 255)
-            rgb[idx + 2] = int(clamp(b / 255.0) * 255)
-
-    return encode_bmp24(w, h, bytes(rgb))
-
-
-def generate_nsis_header_bmp() -> bytes:
-    """
-    Modern 150x57 white header strip blending seamlessly with NSIS MUI2 interior pages,
-    featuring Save It's crisp rounded emblem and subtle sky-blue accent pills.
-    """
-    w, h = 150, 57
-    rgb = bytearray(w * h * 3)
-
-    cx, cy = 118.0, 28.5
-    radius = 20.0
-    aa = 1.8 / radius
-
-    for y in range(h):
-        for x in range(w):
-            # Seamless white background matching NSIS MUI2 header area
+            # Start with pure white base
             r, g, b = 255.0, 255.0, 255.0
 
-            # Subtle modern accent pill trails to the left of the emblem
-            d_pill1 = sd_rounded_box(x - 74.0, y - 24.0, 14.0, 2.2, 1.1)
-            m_pill1 = (1.0 - smoothstep(-0.7, 0.7, d_pill1)) * 0.35
-            if m_pill1 > 0.0:
-                r = r * (1.0 - m_pill1) + 14.0 * m_pill1
-                g = g * (1.0 - m_pill1) + 165.0 * m_pill1
-                b = b * (1.0 - m_pill1) + 233.0 * m_pill1
+            # 1. Warm Orange -> Coral-Pink -> Magenta Ribbon Layer (for tx >= x_wave)
+            if ty >= 0.215:
+                wave_alpha = smoothstep(x_wave - aa_px, x_wave + aa_px, tx)
+                if wave_alpha > 0.0:
+                    band_w = max(0.004, x_purple - x_wave)
+                    # Horizontal progress across the ribbon (0 at white edge -> 1 at purple edge)
+                    u = clamp((tx - x_wave) / band_w)
 
-            d_pill2 = sd_rounded_box(x - 79.0, y - 32.0, 9.0, 2.0, 1.0)
-            m_pill2 = (1.0 - smoothstep(-0.7, 0.7, d_pill2)) * 0.22
-            if m_pill2 > 0.0:
-                r = r * (1.0 - m_pill2) + 100.0 * m_pill2
-                g = g * (1.0 - m_pill2) + 116.0 * m_pill2
-                b = b * (1.0 - m_pill2) + 139.0 * m_pill2
+                    # Left edge warm golden-orange (#FFA23A -> #FF5E4D down the curve)
+                    left_r = lerp(255.0, 255.0, s_wave_y)
+                    left_g = lerp(164.0, 76.0, s_wave_y * 0.85)
+                    left_b = lerp(54.0, 98.0, s_wave_y * 0.85)
 
-            enx = (x + 0.5 - cx) / radius
-            eny = (y + 0.5 - cy) / radius
-            if abs(enx) <= 1.05 and abs(eny) <= 1.05:
-                er, eg, eb, ea = sample_emblem_rgba(enx, eny, aa)
-                if ea > 0.0:
-                    r = r * (1.0 - ea) + er * ea
-                    g = g * (1.0 - ea) + eg * ea
-                    b = b * (1.0 - ea) + eb * ea
+                    # Mid coral-rose (#FF3B6B -> #E31C79)
+                    mid_r = lerp(255.0, 224.0, s_wave_y)
+                    mid_g = lerp(58.0, 28.0, s_wave_y)
+                    mid_b = lerp(105.0, 126.0, s_wave_y)
 
-            idx = (y * w + x) * 3
-            rgb[idx] = int(clamp(r / 255.0) * 255)
-            rgb[idx + 1] = int(clamp(g / 255.0) * 255)
-            rgb[idx + 2] = int(clamp(b / 255.0) * 255)
+                    # Inner edge rich magenta-plum (#B81D8C -> #7D187E)
+                    right_r = lerp(188.0, 122.0, s_wave_y)
+                    right_g = lerp(29.0, 22.0, s_wave_y)
+                    right_b = lerp(138.0, 128.0, s_wave_y)
 
-    return encode_bmp24(w, h, bytes(rgb))
+                    if u < 0.48:
+                        k = u / 0.48
+                        wr = lerp(left_r, mid_r, k)
+                        wg = lerp(left_g, mid_g, k)
+                        wb = lerp(left_b, mid_b, k)
+                    else:
+                        k = (u - 0.48) / 0.52
+                        wr = lerp(mid_r, right_r, k)
+                        wg = lerp(mid_g, right_g, k)
+                        wb = lerp(mid_b, right_b, k)
+
+                    r = lerp(r, wr, wave_alpha)
+                    g = lerp(g, wg, wave_alpha)
+                    b = lerp(b, wb, wave_alpha)
+
+            # 2. Main Deep Plum-Violet Right Panel (for tx >= x_purple)
+            purple_alpha = smoothstep(x_purple - aa_px, x_purple + aa_px, tx)
+            if purple_alpha > 0.0:
+                # Normalized position inside right purple region
+                px_norm = clamp((tx - 0.45) / 0.55)
+                # Rich warm violet glow near bottom-left of purple panel (#6A1B7A),
+                # transitioning smoothly to deep aubergine (#230738) toward top-right
+                diag = clamp(px_norm * 0.62 + (1.0 - ty) * 0.38)
+                bottom_glow = math.exp(-(((tx - 0.66) ** 2) / 0.08 + ((ty - 0.88) ** 2) / 0.14)) * 0.35
+
+                pr = lerp(94.0, 31.0, diag) + bottom_glow * 46.0
+                pg = lerp(22.0, 8.0, diag) + bottom_glow * 10.0
+                pb = lerp(114.0, 54.0, diag) + bottom_glow * 44.0
+
+                r = lerp(r, clamp(pr, 0.0, 255.0), purple_alpha)
+                g = lerp(g, clamp(pg, 0.0, 255.0), purple_alpha)
+                b = lerp(b, clamp(pb, 0.0, 255.0), purple_alpha)
+
+            idx = row_offset + x * 3
+            rgb[idx] = int(r)
+            rgb[idx + 1] = int(g)
+            rgb[idx + 2] = int(b)
+
+    img = Image.frombytes("RGB", (width, height), bytes(rgb)).convert("RGBA")
+
+    # 3. Composite crisp Save It Emblem at top-left (matching Firefox logo position)
+    emblem_sz = 72
+    emblem_img = Image.frombytes("RGBA", (emblem_sz, emblem_sz), render_rgba(emblem_sz))
+    emblem_x = 84
+    emblem_y = 74
+    img.alpha_composite(emblem_img, (emblem_x, emblem_y))
+
+    draw = ImageDraw.Draw(img)
+
+    # 4. Brand Lockup Text: "Save It" (Bold) + " Vault" (Regular)
+    font_brand_bold = load_font(bold=True, size=36)
+    font_brand_reg = load_font(bold=False, size=36)
+
+    brand_text_x = emblem_x + emblem_sz + 18
+    brand_text_y = emblem_y + 14
+    draw.text((brand_text_x, brand_text_y), "Save It", font=font_brand_bold, fill=(21, 20, 26, 255))
+    bold_bbox = draw.textbbox((brand_text_x, brand_text_y), "Save It", font=font_brand_bold)
+    draw.text(
+        (bold_bbox[2] + 10, brand_text_y),
+        "Vault",
+        font=font_brand_reg,
+        fill=(43, 42, 51, 255),
+    )
+
+    # 5. Main 3-Line Bold Headline on Left White Panel
+    font_headline = load_font(bold=True, size=43)
+    headline_lines = [
+        "Optimizing your",
+        "library for speed,",
+        "privacy, and safety.",
+    ]
+    hx = 84
+    hy = 292
+    line_step = 58
+    for i, line in enumerate(headline_lines):
+        draw.text((hx, hy + i * line_step), line, font=font_headline, fill=(14, 14, 20, 255))
+
+    # 6. Lower 2-Line Subtext
+    font_sub = load_font(bold=False, size=33)
+    sub_lines = [
+        "Save It will be ready in just",
+        "a few moments.",
+    ]
+    sy = 508
+    sub_step = 47
+    for i, line in enumerate(sub_lines):
+        draw.text((hx, sy + i * sub_step), line, font=font_sub, fill=(32, 32, 40, 255))
+
+    # 7. Progress bar track rectangle & centered "Now installing..." label on Right Panel
+    # Exact proportional match with build/installer.nsh:
+    # barX = 0.588 * W, barY = 0.456 * H, barW = 0.340 * W, barH = 0.046 * H
+    bar_x = round(width * 0.588)
+    bar_y = round(height * 0.456)
+    bar_w = round(width * 0.340)
+    bar_h = round(height * 0.046)
+
+    draw.rectangle(
+        [bar_x, bar_y, bar_x + bar_w - 1, bar_y + bar_h - 1],
+        fill=(255, 255, 255, 255),
+    )
+
+    font_installing = load_font(bold=False, size=31)
+    caption = "Now installing..."
+    cap_bbox = draw.textbbox((0, 0), caption, font=font_installing)
+    cap_w = cap_bbox[2] - cap_bbox[0]
+    cap_x = bar_x + (bar_w - cap_w) // 2
+    cap_y = bar_y + bar_h + 20
+    draw.text((cap_x, cap_y), caption, font=font_installing, fill=(244, 239, 248, 255))
+
+    return img.convert("RGB")
 
 
 def encode_png(size: int, rgba: bytes) -> bytes:
@@ -414,19 +477,26 @@ def main() -> None:
     with open(os.path.join(public_dir, "favicon.png"), "wb") as f:
         f.write(png_64)
 
-    sidebar_bmp = generate_nsis_sidebar_bmp()
-    sidebar_path = os.path.join(build_dir, "installerSidebar.bmp")
-    with open(sidebar_path, "wb") as f:
-        f.write(sidebar_bmp)
+    hero_img = render_firefox_style_hero_image(1360, 800)
+    hero_bmp_bytes = encode_bmp24(1360, 800, hero_img.tobytes())
+    hero_bmp_path = os.path.join(build_dir, "installerHero.bmp")
+    with open(hero_bmp_path, "wb") as f:
+        f.write(hero_bmp_bytes)
 
-    header_bmp = generate_nsis_header_bmp()
-    header_path = os.path.join(build_dir, "installerHeader.bmp")
-    with open(header_path, "wb") as f:
-        f.write(header_bmp)
+    # Optional preview output path (e.g. python3 scripts/generate-icon.py /path/to/preview.png)
+    if len(sys.argv) > 1:
+        preview = hero_img.copy()
+        pdraw = ImageDraw.Draw(preview)
+        bx = round(1360 * 0.588)
+        by = round(800 * 0.456)
+        bw = round(1360 * 0.340)
+        bh = round(800 * 0.046)
+        pdraw.rectangle([bx, by, bx + round(bw * 0.30), by + bh - 1], fill=(0, 144, 237))
+        os.makedirs(os.path.dirname(os.path.abspath(sys.argv[1])), exist_ok=True)
+        preview.resize((680, 400), Image.Resampling.LANCZOS).save(sys.argv[1])
 
     print(
-        f"Generated icon.ico ({len(ico_bytes)}B), installerSidebar.bmp ({len(sidebar_bmp)}B), "
-        f"and installerHeader.bmp ({len(header_bmp)}B)"
+        f"Generated icon.ico ({len(ico_bytes)}B) and installerHero.bmp ({len(hero_bmp_bytes)}B)"
     )
 
 
