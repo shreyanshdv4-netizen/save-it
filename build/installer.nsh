@@ -50,7 +50,12 @@ Var /GLOBAL SaveItBgCtrl
       System::Call "gdi32::DeleteObject(p $SaveItScaledBmp)"
       StrCpy $SaveItScaledBmp 0
     ${EndIf}
-    !insertmacro StartApp
+    ${If} ${isUpdated}
+      StrCpy $1 "--updated"
+    ${Else}
+      StrCpy $1 ""
+    ${EndIf}
+    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
     !insertmacro quitSuccess
   ${EndIf}
 !macroend
